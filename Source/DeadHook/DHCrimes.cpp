@@ -7,6 +7,7 @@
 #include "DHPerson.h"
 #include "DHState.h"
 #include "DHThing.h"
+#include "DHUnder.h"
 #include "DHTow.h"
 #include "DHTown.h"
 #include "Components/BoxComponent.h"
@@ -99,6 +100,8 @@ void ADHStory::Special(const FString& W, const FDHJson& St)
 	else if (W.StartsWith(TEXT("owner")) && W != TEXT("owner_pays")) { static const TCHAR* Lk[] = { TEXT("woman"), TEXT("denim"), TEXT("coat") }; ADHPerson* P = ADHPerson::Make(this, FVector(1450., -2150., 5.), 180.f, ADHPerson::LookOf(Lk[(W[5] - '0') % 3])); Folk.Add(W, P); }
 	else if (W == TEXT("owner_pays")) { City->Sound(TEXT("under_chime"), Me, .7f); for (auto& F : Folk) if (F.Key.StartsWith(TEXT("owner")) && IsValid(F.Value) && F.Value->Mood == ADHPerson::Wait) { F.Value->GoTo(FVector(1700., -5200., 0.), 1.5f); F.Value->bKeep = false; } }
 	else if (W == TEXT("keeper")) { static int32 I = 0; ADHPerson* P = ADHPerson::Make(this, FVector(At.X + 70., At.Y - 20., 20.), 0.f, 5 + I++ % 2); Folk.Add(FString::Printf(TEXT("keeper%d"), I), P); }
+	else if (W == TEXT("seen")) { Tell(TEXT("Somebody read the marks and made a call")); Wanted(1); }
+	else if (W.StartsWith(TEXT("token"))) { if (const TObjectPtr<ADHThing>* G = Goods.Find(W)) if (IsValid(*G)) (*G)->Destroy(); City->Sound(TEXT("bodyfall"), Me, .6f); if (W == TEXT("token0")) { Wanted(2); Say(TEXT("GUARD"), TEXT("Send somebody down! He's taking the bags!")); } }
 	else if (W == TEXT("window")) { City->Sound(TEXT("glass"), At, 1.f); City->Crime(.5f, At, TEXT("Somebody heard the glass")); }
 	else if (W == TEXT("fix_prize")) { if (ADHCar* C = CarOf(TEXT("prize"))) C->Hp = 70.f; Wanted(2); }
 	else if (W == TEXT("crew")) { static const TCHAR* Lk[] = { TEXT("coat"), TEXT("denim"), TEXT("jacket") }; for (int32 I = 0; I < 3; I++) { ADHPerson* P = ADHPerson::Make(this, FVector(At.X + I * 110. - 110., At.Y - 700., 20.), 90.f, ADHPerson::LookOf(Lk[I])); P->GoTo(FVector(Me.X, Me.Y - 200., 0.), 4.6f); Folk.Add(FString::Printf(TEXT("crew%d"), I), P); } }
@@ -109,6 +112,24 @@ void ADHStory::Special(const FString& W, const FDHJson& St)
 	else if (W == TEXT("uniform")) Tell(TEXT("A uniform. It's a little tight")); else if (W == TEXT("roof")) N->Put(FVector(38900., -1750., 850.), -90.f); else if (W == TEXT("ground")) N->Put(FVector(39100., -1380., 120.), 90.f);
 	else if (W == TEXT("plan")) { for (const TCHAR* X : { TEXT("front"), TEXT("roof"), TEXT("wall") }) (void)X; }
 	else if (W == TEXT("vault")) { City->Sound(TEXT("clank"), Me, 1.f); BankIn(); } else if (W == TEXT("unbag")) { for (auto& G : Goods) if (IsValid(G.Value) && G.Value->Goods == TEXT("money")) G.Value->Destroy(); }
+}
+
+/** Somebody at the window who wants his car back: what it costs him, and how he takes it. */
+void ADHStory::Price()
+{
+	struct FSort { const TCHAR* Id; const TCHAR* Say; const TCHAR* To[3]; }; static const FSort L2[] = { { TEXT("meek"), TEXT("Oh, thank God. I thought it was stolen. How much?"), { TEXT("pay"), TEXT("pay"), TEXT("pay") } }, { TEXT("broke"), TEXT("I need it for work. I start at five. Please."), { TEXT("pay"), TEXT("beg"), TEXT("beg") } }, { TEXT("angry"), TEXT("That's a legal spot! I measured it!"), { TEXT("pay"), TEXT("fight"), TEXT("fight") } }, { TEXT("rich"), TEXT("I have a dinner. Name it."), { TEXT("pay"), TEXT("pay"), TEXT("pay") } }, { TEXT("loud"), TEXT("My cousins are gonna love this."), { TEXT("pay"), TEXT("pay"), TEXT("friends") } }, { TEXT("cop"), TEXT("Funny. No sign, no hydrant. I look at that kind of thing all day."), { TEXT("pay"), TEXT("cop"), TEXT("cop") } } };
+	const FString W = Str(S, TEXT("sort")), Mn = Str(S, TEXT("man")); const FSort* So = L2; for (const FSort& X : L2) if (W == X.Id) So = &X; Priced = -1; const UDHState* St = UDHState::Get(this); const float R = St ? St->Worth(TEXT("scam")) : 1.f; int32 C[3] = { 80, 150, 360 }; if (W == TEXT("rich")) C[2] = 610; for (int32& X : C) X = FMath::RoundToInt(X * R / 5.f) * 5;
+	auto Do = [this, So, Mn, C0 = C[0], C1 = C[1], C2 = C[2]](int32 I)
+	{
+		if (Priced >= 0) return; const FString How = So->To[I]; const int32 M = I == 2 ? C2 : I == 1 ? C1 : C0; ADHPerson* P = Man(Mn); int32 Got = 0; bool bGo = true; UE_LOG(LogTemp, Display, TEXT("STORY owner %s asked %d: %s"), So->Id, M, *How);
+		if (How == TEXT("pay")) { static const TCHAR* T[] = { TEXT("Here. Take it. Crook."), TEXT("Highway robbery. Here."), TEXT("Fine. Fine! Where do I sign?") }; Say(TEXT("OWNER"), T[FMath::RandRange(0, 2)]); Got = M; } else if (How == TEXT("beg")) { Say(TEXT("OWNER"), FString::Printf(TEXT("I don't have that. I've got %d on me. That's everything."), C0)); Got = C0; }
+		else if (How == TEXT("fight")) { Say(TEXT("OWNER"), TEXT("I'll give you something, all right!")); bGo = false; if (P) { P->Hp = 60.f; P->bFoe = true; Foes.Add(P); if (const FDHJson J = Js(TEXT("{\"do\":\"beat\",\"text\":\"He'd rather fight\"}"))) Steps.Insert(J, Index + 1); } }
+		else if (How == TEXT("friends")) { Say(TEXT("OWNER"), TEXT("Okay. You wait right there.")); if (const FDHJson J = Js(TEXT("{\"do\":\"beat\",\"text\":\"Deal with the family\",\"who\":[[") + V(8., -30.) + TEXT(",{\"name\":\"cousin0\",\"hp\":62}],[") + V(10.5, -30.) + TEXT(",{\"name\":\"cousin1\",\"hp\":62}]]}"))) Steps.Insert(J, Index + 1); }
+		else { Say(TEXT("OWNER"), TEXT("I also have a badge. Did I mention the badge?")); Wanted(2); if (const FDHJson J = Js(TEXT("{\"do\":\"lose\"}"))) Steps.Insert(J, Index + 1); }
+		if (Got) { Reward += Got; Tell(FString::Printf(TEXT("$%d"), Got)); ADHCity::Get(this)->Sound(TEXT("under_chime"), ADHCity::Get(this)->Nick()->Where(), .7f); } if (P && bGo) { P->GoTo(FVector(1700., -5200., 0.), 1.5f); P->bKeep = false; } Priced = I;
+	};
+	Say(TEXT("OWNER"), So->Say); if (bAuto) { Do(W == TEXT("loud") ? 2 : 1); return; }
+	FDHSheet Q1; Q1.Title = TEXT("Somebody wants his car back"); Q1.Foot = So->Say; Q1.bTalk = true; static const TCHAR* Nm[] = { TEXT("Low"), TEXT("Fair"), TEXT("Outrageous") }; for (int32 I = 0; I < 3; I++) Q1.Rows.Add({ Nm[I], FString::Printf(TEXT("$%d"), C[I]), TEXT(""), true, [Do, I] { Do(I); } }); Q1.Cancel = [Do] { Do(0); }; Ask(Q1);
 }
 
 // ---- the jobs of Free Roam -------------------------------------------------------------------------------------------
@@ -137,6 +158,22 @@ void ADHStory::Job(const FString& K)
 	else if (K == TEXT("race")) { ADHCar* R = City->Spawn(TEXT("turbo"), FVector2D(-10., -41.8), FVector2D(-1, 0), false, FLinearColor(.25f, .01f, .01f)); R->bKeep = true; Cars.Add(TEXT("rival"), R); Step(TEXT("\"do\":\"enter\",\"car\":\"\",\"not_tow\":true,\"no_tow\":\"Not in the truck. He'd be asleep by the time you got there\",\"text\":\"Get in something fast\"")); Step(FString::Printf(TEXT("\"do\":\"race\",\"car\":\"rival\",\"top\":19,\"text\":\"Beat the red car\",\"gates\":[[%d,1],[%d,%d],[%d,%d],[1,1]]"), A.X, A.X, A.Y, B.X, A.Y)); Pay(700); }
 	else if (K == TEXT("fight")) { FString M; for (int32 I = 0; I < 3; I++) M += FString::Printf(TEXT("%s[%s,{\"name\":\"boxer%d\",\"hp\":%d,\"might\":%.1f}]"), I ? TEXT(",") : TEXT(""), *V(P + FVector(I * 200., 250., 0)), I, 60 + I * 25, .7 + I * .15); Step(TEXT("\"do\":\"goto\",\"r\":15,\"text\":\"Three men owe Kessler. Find them\",\"at\":") + V(P)); Step(TEXT("\"do\":\"beat\",\"text\":\"Collect\",\"who\":[") + M + TEXT("]")); Pay(500); }
 	else if (K == TEXT("courier")) { Goods.Add(TEXT("parcel"), ADHThing::Make(this, TEXT("cardboard_box"), TEXT("parcel"), P + FVector(0, 0, 40.))); Goods[TEXT("parcel")]->Goods = TEXT("parcel"); Step(TEXT("\"do\":\"load\",\"in\":\"any\",\"what\":\"parcel\",\"text\":\"Pick up the parcel and put it in a trunk\"")); Step(TEXT("\"do\":\"unload\",\"what\":\"parcel\",\"r\":8,\"clock\":210,\"late\":\"THE PARCEL CAME TOO LATE\",\"text\":\"Bring it to the door, and don't stop\",\"at\":") + V(To - FVector(0, 400., 0))); Pay(420); }
+	else if (K == TEXT("scam"))
+	{
+		static const TCHAR* Kd[] = { TEXT("sedan"), TEXT("wagon"), TEXT("compact"), TEXT("coupe"), TEXT("euro"), TEXT("hatch") }; TArray<FString> So = { TEXT("meek"), TEXT("broke"), TEXT("angry"), TEXT("rich"), TEXT("loud"), TEXT("cop") }; for (int32 I = 5; I > 0; I--) So.Swap(I, FMath::RandRange(0, I)); const int32 X = FMath::RandBool() ? 1 : -1, Y = FMath::RandRange(-1, 1); FString Sp, Ow; for (int32 I = 0; I < 3; I++) { Sp += FString::Printf(TEXT("%s[{\"t\":[0,0,-1,0,1,0,1,0,0,%.2f,0,%.2f]},\"%s\",{\"c\":[%.2f,%.2f,%.2f,1]}]"), I ? TEXT(",") : TEXT(""), X * 132. - 30. + I * 14., Y * 80. + 35.25, Kd[FMath::RandRange(0, 5)], FMath::FRandRange(.02, .3), FMath::FRandRange(.02, .2), FMath::FRandRange(.02, .25)); Ow += FString::Printf(TEXT("%s\"%s\""), I ? TEXT(",") : TEXT(""), *So[I]); }
+		Crime(K, FString::Printf(TEXT("\"text\":\"Tow the legally parked cars\",\"spots\":[%s],\"owners\":[%s]"), *Sp, *Ow)); for (int32 I = 0; I < Steps.Num(); I++) if (Str(Steps[I], TEXT("event")) == TEXT("owner_pays")) { const FString Mn = Str(Steps[I], TEXT("start")); Steps[I]->RemoveField(TEXT("event")); Steps[I]->SetStringField(TEXT("verb"), TEXT("Talk about the price")); const FDHJson J = Js(FString::Printf(TEXT("{\"do\":\"price\",\"text\":\"Name a price\",\"man\":\"%s\",\"sort\":\"%s\"}"), *Mn, *So[FMath::Clamp(int32(Mn[Mn.Len() - 1] - '0'), 0, 2)])); Steps.Insert(J, I + 1); I++; } Reward = 0;
+	}
+	else if (K == TEXT("smuggle"))
+	{
+		const int32 Sz = FMath::RandRange(0, 2), Num2 = Sz == 0 ? 3 : Sz == 1 ? 5 : 8; static const TCHAR* Id2[] = { TEXT("cardboard_box"), TEXT("plastic_crate"), TEXT("trashbag") }; const TCHAR* It = Id2[FMath::RandRange(0, 2)]; for (int32 I = 0; I < Num2; I++) { ADHThing* G = ADHThing::Make(this, It, TEXT("marked goods"), P + FVector((I % 4) * 85., (I / 4) * 85., 35.)); G->Goods = TEXT("marked"); Goods.Add(FString::Printf(TEXT("marked%d"), I), G); }
+		Say(TEXT("LOADER"), FString::Printf(TEXT("%d pieces. Don't open them, don't lose them, don't show them to a cop."), Num2)); Step(FString::Printf(TEXT("\"do\":\"load\",\"in\":\"any\",\"what\":\"marked\",\"text\":\"Load the goods in a trunk (%d pieces)\""), Num2)); if (FMath::RandBool()) { Step(TEXT("\"do\":\"away\",\"m\":60,\"event\":\"seen\",\"text\":\"Get away from here\"")); Step(TEXT("\"do\":\"lose\"")); } Step(TEXT("\"do\":\"unload\",\"what\":\"marked\",\"r\":14,\"text\":\"Unload them on the other side of town\",\"at\":") + V(To - FVector(0, 400., 0))); Pay(330 + Num2 * 70);
+	}
+	else if (K == TEXT("money"))
+	{
+		const int32 I0 = FMath::RandRange(0, 4); FVector Tp, Dr; UDHUnder::Track(UDHUnder::Stations[I0], Tp, Dr); const FVector In2(-Dr.Y, Dr.X, 0.); auto Spot2 = [&](double Along, double In3) { FVector X = (Tp + Dr * Along + In2 * In3) * 100.; X.Z = -905.; return X; }; for (int32 I = 0; I < 6; I++) { ADHThing* G = ADHThing::Make(this, TEXT("bag"), TEXT("bag of tokens"), Spot2(-2. + (I % 3) * .8, 4.6 + (I / 3) * .7) + FVector(0, 0, 40.)); G->Goods = TEXT("token"); Goods.Add(FString::Printf(TEXT("token%d"), I), G); }
+		Step(FString::Printf(TEXT("\"do\":\"goto\",\"foot\":1,\"r\":13,\"text\":\"The booth money waits for the yellow car at %s. Go down there\",\"at\":"), UDHUnder::Names[I0]) + V(Spot2(0., 4.))); Step(TEXT("\"do\":\"beat\",\"begin\":[[\"GUARD\",\"It's nickels! You're robbing nickels!\"]],\"text\":\"Deal with the guards\",\"who\":[[") + V(Spot2(-4.5, 4.4)) + TEXT(",{\"name\":\"guard0\",\"hp\":95,\"might\":1.1,\"look\":[\"worker\"]}],[") + V(Spot2(3.5, 4.8)) + TEXT(",{\"name\":\"guard1\",\"hp\":95,\"might\":1.1,\"look\":[\"coat\"]}]]"));
+		for (int32 I = 0; I < 6; I++) Step(FString::Printf(TEXT("\"do\":\"work\",\"foot\":1,\"r\":3,\"hold\":1.9,\"verb\":\"Take a bag\",\"event\":\"token%d\",\"text\":\"Take the bags (%d of 6)\",\"at\":"), I, I) + V(Spot2(-2. + (I % 3) * .8, 4.6 + (I / 3) * .7))); Step(TEXT("\"do\":\"street\",\"text\":\"Up to the street with it\"")); Step(TEXT("\"do\":\"lose\",\"text\":\"Lose the police. You are carrying six bags of tokens\"")); Pay(1140);
+	}
 	else { JobName.Reset(); return; }
 	Phase = Play; if (St->Fix.Contains(TEXT("scanner"))) Tell(TEXT("The scanner is quiet")); Enter(0); (void)N;
 }

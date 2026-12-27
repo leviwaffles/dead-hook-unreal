@@ -132,6 +132,7 @@ void ADHStory::Enter(int32 I)
 	else if (K == TEXT("follow")) { if (ADHPerson* P = Man(Str(S, TEXT("who")))) if (P->Car) P->StepOut(-1.); }
 	else if (K == TEXT("escort")) { Bar = 1.f; BarName = Str(S, TEXT("bar")); }
 	else if (K == TEXT("defend")) { Bar = 1.f; BarName = Str(S, TEXT("bar")); }
+	else if (K == TEXT("price")) Price();
 	else if (K == TEXT("work")) { const FString Sp = Str(S, TEXT("start")); if (!Sp.IsEmpty()) Special(Sp, S); }
 	if (K == TEXT("bank")) if (ADHBank* Bk = ADHBank::Get(this)) Bk->Start(Str(S, TEXT("part")));
 	for (const FString& B : Names(S, TEXT("bring"))) if (ADHPerson* P = Man(B)) { const FVector At = S->HasField(TEXT("at")) ? Spot(S) : N->Where(); if (Gap(P->GetActorLocation(), At) > 40.) { if (P->Car) P->StepOut(1.); if (P->Mood == ADHPerson::Down || P->Mood == ADHPerson::Stowed) P->WakeUp(At + FVector(220., 160., 0.)); else P->SetActorLocation(At + FVector(220., 160., 100.)); P->Mood = ADHPerson::Wait; } }
@@ -225,6 +226,8 @@ void ADHStory::Work(float Dt)
 		FVector P = At; const FString Nc = Str(S, TEXT("near_car")); if (!Nc.IsEmpty()) { ADHCar* V = CarOf(Nc); if (!V) { Next(); return; } P = Str(S, TEXT("side")) == TEXT("front") ? V->OnGround(FVector(0., .7, -V->Size.X * .5 - .4)) : Str(S, TEXT("side")) == TEXT("door") ? V->OnGround(FVector(-V->Size.Y - .5, .7, 0.)) : V->Trunk(); } Mark(P); if (S->HasField(TEXT("foot")) && My) { Tip = TEXT("On foot"); return; }
 		if (Yes(S, TEXT("drive"))) { if (My && Gap(Me, P) < Num(S, TEXT("r"), 8.)) Offered(Str(S, TEXT("verb")), Me, 99.f, Num(S, TEXT("hold")), [this] { Next(); }); } else Offered(Str(S, TEXT("verb")), P, Num(S, TEXT("r"), 2.2), Num(S, TEXT("hold")), [this] { Next(); });
 	}
+	else if (K == TEXT("street")) { bMarker = false; if (Me.Z > -100.) Next(); }
+	else if (K == TEXT("price")) { if (Priced >= 0) Next(); }
 	else if (K == TEXT("away")) { if (Gone >= Num(S, TEXT("m"), 30.)) Next(); }
 	else if (K == TEXT("wreck")) { if (!C) { Lose(TEXT("THE CAR IS GONE")); return; } if (My != C) Mark(C->GetActorLocation()); else if (S->HasField(TEXT("at"))) Mark(At); Bar = FMath::Clamp((C->Hp - 30.f) / 70.f, 0.f, 1.f); BarName = TEXT("What's left of it"); if (C->Hp <= 32.f && In > .5) Next(); }
 	else { UE_LOG(LogTemp, Error, TEXT("STORY no such step: %s"), *K); Next(); }
@@ -266,7 +269,7 @@ void ADHStory::Tick(float Dt)
 void ADHStory::Auto(float Dt)
 {
 	AutoWait += Dt; ADHCity* City = ADHCity::Get(this); ADHNick* N = City->Nick(); City->Heat = 0.f; City->Wanted = 0; City->bSeen = false; N->Hp = 100.f; if (In > 90.) { UE_LOG(LogTemp, Error, TEXT("STORY STUCK night %d step %d %s %s"), Night, Index, *Doing(), *Objective); In = 0.; Next(); return; } if (AutoWait < .5f) return; AutoWait = 0.f; AutoAt++; const FString K = Doing(); ADHCar* C = CarOf(Str(S, TEXT("car"))); UDHTow* G = City->Truck ? City->Truck->Gear.Get() : nullptr;
-	auto Go = [&](const FVector& To) { const FVector P(To.X, To.Y, 0.); if (N->Car) { ADHCar* V = N->Car; V->Hull->SetPhysicsLinearVelocity(FVector(0)); V->Speed = 0.f; V->Place(P + FVector(0, 0, 5.), V->GetActorForwardVector()); } else N->Put(FVector(To.X, To.Y, FMath::Max(To.Z, 0.) + 105.), 0.f); }; auto Drive = [&](ADHCar* V) { if (V && N->Car != V) { if (N->Car) N->GetOut(true); N->GetIn(V); } }; auto Take = [&] { for (const FDHOffer& O : Extra) { const FDHOffer X = O; X.Do(); return true; } return false; };
+	auto Go = [&](const FVector& To) { const FVector P(To.X, To.Y, 0.); if (N->Car) { ADHCar* V = N->Car; V->Hull->SetPhysicsLinearVelocity(FVector(0)); V->Speed = 0.f; V->Place(P + FVector(0, 0, 5.), V->GetActorForwardVector()); } else N->Put(FVector(To.X, To.Y, (To.Z < -300. ? To.Z : FMath::Max(To.Z, 0.)) + 105.), 0.f); }; auto Drive = [&](ADHCar* V) { if (V && N->Car != V) { if (N->Car) N->GetOut(true); N->GetIn(V); } }; auto Take = [&] { for (const FDHOffer& O : Extra) { const FDHOffer X = O; X.Do(); return true; } return false; };
 	if (K == TEXT("bank")) { if (ADHBank* Bk = ADHBank::Get(this)) Bk->Robot(); return; }
 	if (K == TEXT("shake")) { if (ADHKeep* Kp = ADHKeep::Get(this)) Kp->TaleGo(); return; }
 	const FVector At = Spot(S); if (AutoAt == 1) { Gone += 350.f; return; } if (AutoAt == 2) { Gone += 400.f; return; }
@@ -286,6 +289,7 @@ void ADHStory::Auto(float Dt)
 	else if (K == TEXT("ram")) { if (C) C->Hp = 10.f; } else if (K == TEXT("wreck")) { if (C) { Drive(C); C->Hp = 20.f; } } else if (K == TEXT("convoy")) { for (const FString& X : Names(S, TEXT("cars"))) if (ADHCar* V = CarOf(X)) V->Hp = 5.f; else UE_LOG(LogTemp, Error, TEXT("STORY no car called %s"), *X); }
 	else if (K == TEXT("catch")) { if (C) Held = 20.f; else if (ADHPerson* P = Man(Str(S, TEXT("who")))) { if (N->Car) N->GetOut(true); N->Put(P->GetActorLocation() + FVector(120., 0, 10.), 0.f); } } else if (K == TEXT("follow")) { if (ADHPerson* P = Man(Str(S, TEXT("who")))) { if (N->Car) N->GetOut(true); Trouble = 0.f; P->SetActorLocation(P->Goal.IsZero() ? P->GetActorLocation() : P->Goal + FVector(0, 0, 100.)); N->Put(P->GetActorLocation() + FVector(1200., 0, 10.), 0.f); } }
 	else if (K == TEXT("race")) { const TArray<FVector2D> R = Stops(S); if (!N->Car) Drive(City->Truck); if (R.IsValidIndex(GateAt)) Go(FVector(R[GateAt].X, R[GateAt].Y, 0.) * 100.); }
+	else if (K == TEXT("street")) N->Put(FVector(560., -2800., 120.), 90.f);
 	else if (K == TEXT("plates") || K == TEXT("search") || K == TEXT("work")) { if (Yes(S, TEXT("drive"))) { if (!N->Car) Drive(C ? C : City->Truck.Get()); } else if (N->Car) N->GetOut(true); if (AutoAt % 2) Take(); else if (bMarker) Go(Marker + (Marker.Z > 0. ? FVector(0, 0, -60.) : FVector(0))); }
 	else if (K == TEXT("away")) Gone += 500.f;
 }

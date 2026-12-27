@@ -26,6 +26,7 @@ public:
 	TArray<FDHLine> Lines; float LineFor = 0.f; FDHLine Now; void Say(const FDHJson& From, const TCHAR* Field); void Say(const FString& Who, const FString& Text); void Tell(const FString& T, float Long = 5.f) { Note = T; NoteFor = Long; }
 	bool Busy() const { return Steps.Num() > 0; } int32 Count() const { return Steps.Num(); } FString Doing() const; void Next(); void Lose(const FString& Why); void Paid(int32 Money, const FString& For);
 	/** A piece of somebody else's work, offered here for a moment. */ void Lend(const FString& T, const FVector& At, float R, float Hold, TFunction<void()> Do) { Lent.Reset(); Offered(T, At, R, Hold, Do); Lent = Extra; Extra.Reset(); LentFor = .3f; } TArray<FDHOffer> Lent; float LentFor = 0.f; static FVector Spot(const FDHJson& O, const TCHAR* K = TEXT("at"));
+	void Price(); int32 Priced = -1;
 	void Nobody(ADHPerson* P) {} float Gone = 0.f; double In = 0.; UPROPERTY() TMap<FString, TObjectPtr<ADHCar>> Cars; UPROPERTY() TMap<FString, TObjectPtr<ADHPerson>> Folk; UPROPERTY() TMap<FString, TObjectPtr<ADHThing>> Goods; UPROPERTY() TObjectPtr<ADHPerson> Mate; bool bAuto = false;
 	static FVector Vec(const TSharedPtr<FJsonValue>& V); static FDHJson Js(const FString& T); static double Num(const FDHJson& O, const TCHAR* K, double Else = 0.); static FString Str(const FDHJson& O, const TCHAR* K); static bool Yes(const FDHJson& O, const TCHAR* K); static TArray<FString> Names(const FDHJson& O, const TCHAR* K);
 private:

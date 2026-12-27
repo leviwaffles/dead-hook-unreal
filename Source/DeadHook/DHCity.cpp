@@ -114,6 +114,7 @@ bool ADHCity::Hidden(const FVector& P, double Near) const
 }
 ADHCar* ADHCity::Spawn(const FString& Kind, const FVector2D& At, const FVector2D& Way, bool bLaw, FLinearColor Colour)
 {
+	if (!bParking) for (auto It = Stand.CreateIterator(); It; ++It) if (ADHCar* O = It.Value().Get()) if (!O->bStolen && !O->bPlayer && !O->bHitched && !O->Net && !O->bKeep && FVector::Dist2D(O->GetActorLocation(), FVector(At.X * 100., At.Y * 100., 0.)) < 520.) { Gone.Add(It.Key()); O->Destroy(); It.RemoveCurrent(); } // somebody else was parked there
 	ADHCar* C = GetWorld()->SpawnActorDeferred<ADHCar>(ADHCar::StaticClass(), FTransform(FVector(At.X * 100., At.Y * 100., 80.))); C->Configure(Kind, Colour, FMath::FRandRange(.05f, .8f), FMath::FRandRange(.3f, 1.f), bLaw); C->FinishSpawning(FTransform(FVector(At.X * 100., At.Y * 100., 80.))); C->Place(FVector(At.X * 100., At.Y * 100., 4.), FVector(Way.X, Way.Y, 0.)); return C;
 }
 bool ADHCity::AddDriver(bool bLaw, double Near, double Far)
@@ -180,7 +181,7 @@ void ADHCity::Parked(bool bAll)
 		const TPair<FTransform, uint32>& S = Spots[ParkAt++ % Spots.Num()]; const FVector P = S.Key.GetLocation(); const uint32 Id = S.Value; const double D = FVector::Dist2D(P, Me); TWeakObjectPtr<ADHCar>* Was = Stand.Find(Id);
 		if (Was && Was->IsValid()) { ADHCar* V = Was->Get(); if (V->bStolen || V->bPlayer || V->bHitched || V->bPuppet || V->Net) { Gone.Add(Id); Stand.Remove(Id); } else if (D > 13500. && FVector::Dist2D(V->GetActorLocation(), Me) > 12000.) { V->Destroy(); Stand.Remove(Id); } continue; }
 		if (Gone.Contains(Id) || D > 11500. || (D < 7000. && !bAll && !Hidden(P, 25.)) || FVector::Dist2D(P, FVector(1800., -3700., 0.)) < 900.) continue; bool bFree = true; for (TActorIterator<ADHCar> It(GetWorld()); It && bFree; ++It) bFree = FVector::DistSquared2D(It->GetActorLocation(), P) > 520. * 520.; if (!bFree) continue;
-		const FVector F = -S.Key.GetUnitAxis(EAxis::Y); ADHCar* V = Spawn(Kinds[(Id >> 8) % 22], FVector2D(P.X, P.Y) * .01, FVector2D(F.X, F.Y), false, Colours[(Id >> 14) % UE_ARRAY_COUNT(Colours)]); V->ParkId = Id; V->ParkedAt = V->GetActorLocation(); Stand.Add(Id, V); if (!bAll) return;
+		const FVector F = -S.Key.GetUnitAxis(EAxis::Y); bParking = true; ADHCar* V = Spawn(Kinds[(Id >> 8) % 22], FVector2D(P.X, P.Y) * .01, FVector2D(F.X, F.Y), false, Colours[(Id >> 14) % UE_ARRAY_COUNT(Colours)]); bParking = false; V->ParkId = Id; V->ParkedAt = V->GetActorLocation(); Stand.Add(Id, V); if (!bAll) return;
 	}
 	(void)Now;
 }
