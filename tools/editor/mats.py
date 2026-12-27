@@ -58,7 +58,7 @@ def wire(b, x, mask=False):
 def surface():
     b = B('M_Surface'); i = dict(TC=b.tex('t_c', 'T_brickRed_c'), TN=b.tex('t_n', 'T_brickRed_n'), TR=b.tex('t_r', 'T_brickRed_r'), TG=b.tex('t_grime', 'T_smudge_c'), **b.world())
     i.update(Scale=b.f('scale', 2.), Tint=b.c('tint', (1, 1, 1)), Desat=b.f('desat', 0.), NormalPower=b.f('normal_power', 1.), RoughMul=b.f('rough_mul', 1.), Metalness=b.f('metal', 0.), Grime=b.f('grime', .6), Expose=b.f('expose', 1.), **b.rain())
-    wire(b, b.custom('FDhOut o = DhSurface(TC, TCSampler, TN, TNSampler, TR, TRSampler, TG, TGSampler, W, DX, DY, N, VCol.rgb, CamDist * .01, T, Scale, Tint.rgb, Desat, NormalPower, RoughMul, Metalness, Grime, Expose, Wet, Rain); ' + GIVE, i, OUTS)); return b.done(SOLID)
+    wire(b, b.custom('FDhOut o = DhSurface(TC, TCSampler, TN, TNSampler, TR, TRSampler, TG, TGSampler, W, DX, DY, N, VCol.rgb, CamDist * .01, T, Scale, Tint.rgb, Desat, NormalPower, RoughMul, Metalness, Grime, Expose, Wet, Rain); ' + GIVE, i, OUTS)); w = b.e(U.MaterialExpressionMultiply); MEL.connect_material_expressions(b.e(U.MaterialExpressionVertexNormalWS), '', w, 'A'); MEL.connect_material_expressions(b.f('push', 0.), '', w, 'B'); b.out(w, '', MP.MP_WORLD_POSITION_OFFSET); return b.done(SOLID)
 def ground(paint):
     b = B('M_RoadPaint' if paint else 'M_Road'); i = dict(TC=b.tex('t_c', 'T_asphalt_c'), TN=b.tex('t_n', 'T_asphalt_n'), TR=b.tex('t_r', 'T_asphalt_r'), TC2=b.tex('t2_c', 'T_asphaltWorn_c'), TN2=b.tex('t2_n', 'T_asphaltWorn_n'), TG=b.tex('t_grime', 'T_smudge_c'), **b.world())
     i.update(PaintColor=b.c('paint_color', (.52, .49, .39)), **b.rain())
@@ -69,6 +69,10 @@ def window():
     i = dict(TW=b.tex('t_wall', 'T_interior_c'), P=loc(b.e(U.MaterialExpressionWorldPosition)), C=loc(b.e(U.MaterialExpressionCameraPositionWS)), Seed=b.e(U.MaterialExpressionPerInstanceCustomData, const_default_value=.3, data_index=0), Lit=b.e(U.MaterialExpressionPerInstanceCustomData, const_default_value=0., data_index=1), T=b.e(U.MaterialExpressionTime), CamDist=b.e(U.MaterialExpressionPixelDepth), Power=b.f('Power', 1.))
     x = b.custom('return DhWindow(TW, TWSampler, P.xzy * .01, C.xzy * .01, Seed, Lit, T, CamDist * .01, Rough, Base) * Power;', i, [('Rough', F1), ('Base', F3)])
     b.out(x, '', MP.MP_EMISSIVE_COLOR); b.out(x, 'Rough', MP.MP_ROUGHNESS); b.out(x, 'Base', MP.MP_BASE_COLOR); b.out(b.f('Spec', .7), '', MP.MP_SPECULAR); return b.done(SOLID)
+def panes():  # old factory glass: small panes in iron bars, some cleaner than others, lit from inside
+    b = B('M_Panes'); x = b.custom('''float3 p = W * .01; float u = abs(N.x) > .7 ? p.y : p.x; float2 g = float2(u / .43, p.z / .36), c = floor(g), f = abs(frac(g) - .5); float bar = step(.462, max(f.x, f.y)); float h = frac(sin(dot(c, float2(12.99, 78.23))) * 43758.5), h2 = frac(h * 57.3);
+float dirt = lerp(.30, 1., h) * lerp(.55, 1., saturate(frac(p.z * .37) * 1.6)); float lamp = .35 + .65 * exp(-pow(frac(u * .16) - .5, 2.) * 14.); Rough = lerp(.18, .7, bar); Base = lerp(float3(.03, .03, .035), float3(.02, .017, .015), bar); return (1. - bar) * (h2 > .93 ? .06 : 1.) * dirt * lamp * lerp(float3(1., .55, .22), float3(1., .72, .42), h2) * Power;''', dict(W=b.flat(b.e(U.MaterialExpressionWorldPosition)), N=b.e(U.MaterialExpressionVertexNormalWS), Power=b.f('Power', .30)), [('Rough', F1), ('Base', F3)])
+    b.out(x, '', MP.MP_EMISSIVE_COLOR); b.out(x, 'Rough', MP.MP_ROUGHNESS); b.out(x, 'Base', MP.MP_BASE_COLOR); return b.done(SOLID)
 def std(kind):
     b = B({'solid': 'M_Std', 'mask': 'M_StdMask', 'clear': 'M_StdClear'}[kind]); uv = b.e(U.MaterialExpressionTextureCoordinate)
     c = b.tsam('t_c', 'T_utility_box_02_diff_1k', uv); r = b.tsam('t_r', 'T_utility_box_02_arm_1k', uv); n = b.tsam('t_n', 'T_utility_box_02_nor_gl_1k', uv); mask = b.tsam('t_a', 'T_utility_box_02_diff_1k', uv); vc = b.e(U.MaterialExpressionVertexColor)
@@ -112,7 +116,7 @@ def cloth(cut=False):
 def decal():
     b = B('M_Decal'); b.m.set_editor_property('material_domain', U.MaterialDomain.MD_DEFERRED_DECAL); b.m.set_editor_property('blend_mode', U.BlendMode.BLEND_TRANSLUCENT); t = b.tsam('t_c', 'T_leak_0')
     x = b.custom('Op = Tex.a * Tint.a; return Tex.rgb * Tint.rgb;', dict(Tex=(t, 'RGBA'), Tint=(b.c('tint', (1, 1, 1, 1)), 'RGBA')), [('Op', F1)]); b.out(x, '', MP.MP_BASE_COLOR); b.out(x, 'Op', MP.MP_OPACITY); b.out(b.f('rough', .55), '', MP.MP_ROUGHNESS); return b.done()
-M = {'surface': surface, 'road': lambda: ground(0), 'paint': lambda: ground(1), 'window': window, 'std': lambda: std('solid'), 'mask': lambda: std('mask'), 'clear': lambda: std('clear'), 'decal': decal, 'carpaint': carpaint, 'rain': rain, 'cloth': cloth, 'clothcut': lambda: cloth(True), 'carpart': carpart, 'carglass': lambda: carpart('glass')}
+M = {'surface': surface, 'road': lambda: ground(0), 'paint': lambda: ground(1), 'window': window, 'panes': panes, 'std': lambda: std('solid'), 'mask': lambda: std('mask'), 'clear': lambda: std('clear'), 'decal': decal, 'carpaint': carpaint, 'rain': rain, 'cloth': cloth, 'clothcut': lambda: cloth(True), 'carpart': carpart, 'carglass': lambda: carpart('glass')}
 made = {k: f() for k, f in M.items() if not only or k in only}
 path = {'surface': 'M_Surface', 'road': 'M_Road', 'paint': 'M_RoadPaint', 'window': 'M_Window', 'std': 'M_Std', 'mask': 'M_StdMask', 'clear': 'M_StdClear', 'decal': 'M_Decal'}
 CITY = 'city' in only; P = json.load(open(D + ('city_mats.json' if CITY else 'place.json'))); n = 0
@@ -138,4 +142,5 @@ if not only or 'inst' in only or CITY:
         else: continue
         n += 1
     for t in (P['decals'] if CITY else {d['tex']['tex'] for d in P['decals']}): inst('D_' + t, 'M_Decal', {}, {}, {'t_c': tex(t)})
+if 'panes' in only: MEL.set_material_instance_parent(EAL.load_asset('/Game/Mat/I/K1106'), EAL.load_asset('/Game/Mat/M_Panes'))
 EAL.save_directory('/Game/Mat', False, True); R = {'made': list(made), 'instances': n}

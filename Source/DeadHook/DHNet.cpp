@@ -30,7 +30,7 @@ void UDHNet::Look()
 }
 void UDHNet::Begin()
 {
-	bBegan = true; UDHState* Q = UDHState::Get(this); if (!Q || Q->Start < 0) return; if (Q->bHost) { Shut(Sock); Sock = Make(Port, true); bOn = bHost = Sock != nullptr; Me = 0; Status = bOn ? TEXT("Your city is open") : TEXT("Another game already has the network"); } else if (!Q->JoinTo.IsEmpty()) { Shut(Sock); Sock = Make(0, true); Host = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->CreateInternetAddr(); bool b = false; Host->SetIp(*Q->JoinTo, b); Host->SetPort(Port); bOn = Sock && b; bHost = false; Me = -1; Joined = FPlatformTime::Seconds(); Status = TEXT("Calling ") + Q->JoinTo; Q->LastHost = Q->JoinTo; } if (bOn) UE_LOG(LogTemp, Display, TEXT("NET %s"), *Status);
+	bBegan = true; UDHState* Q = UDHState::Get(this); if (!Q || Q->Start < 0) return; if (Q->bHost) { Shut(Sock); Sock = Make(Port, true); bOn = bHost = Sock != nullptr; Me = 0; Status = bOn ? TEXT("Your city is open") : TEXT("Another game already has the network"); } else if (!Q->JoinTo.IsEmpty()) { Shut(Sock); Sock = Make(0, true); Host = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->CreateInternetAddr(); bool b = false; Host->SetIp(*Q->JoinTo, b); Host->SetPort(Port); bOn = Sock && b; bHost = false; Me = -1; Joined = FPlatformTime::Seconds(); Status = TEXT("Calling ") + Q->JoinTo; ADHCity::Get(this)->Nick()->Put(FVector(560. + FMath::RandRange(1, 4) * 110., -2700., 100.), 90.f); Q->LastHost = Q->JoinTo; } if (bOn) UE_LOG(LogTemp, Display, TEXT("NET %s"), *Status);
 }
 void UDHNet::Pack(TArray<uint8>& B)
 {
