@@ -1,0 +1,133 @@
+#pragma once
+// Looks of Dead Hook. Positions are in metres with y up, as in the old version, so both games draw the same street.
+// Every texture read takes explicit derivatives: the mapping switches axis, and Nanite shades in compute.
+#define DH_TEX(T, uv, dx, dy) T.SampleGrad(T##Sampler, uv, dx, dy)
+float DhHash12(float2 p) { float3 q = frac(float3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+float2 DhHash22(float2 p) { float3 q = frac(float3(p.xyx) * float3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return frac((q.xx + q.yz) * q.zy); }
+float DhNoise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3. - 2. * f); return lerp(lerp(DhHash12(i), DhHash12(i + float2(1, 0)), f.x), lerp(DhHash12(i + float2(0, 1)), DhHash12(i + float2(1, 1)), f.x), f.y); }
+float DhFbm(float2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * DhNoise(p); p = p * 2.03 + 17.1; a *= .5; } return s; }
+float2 DhRipples(float2 p, float t)
+{
+	float2 s = 0.;
+	for (int k = 0; k < 2; k++)
+	{
+		float2 q = p * (k == 0 ? 5.5 : 8.7) + k * 3.7; float2 id = floor(q); float2 f = frac(q) - .5;
+		float2 h = DhHash22(id + k * 11.); float sp = t * (1.1 + h.x * .6) + h.y; float ph = frac(sp); float2 c = (h - .5) * .22 + (DhHash22(id + floor(sp)) - .5) * .16;
+		float2 d = f - c; float r = length(d); float w = r - ph * .36;
+		float a = sin(w * 62.) * exp(-w * w * 520.) * (1. - ph) * smoothstep(.38, .26, r) * smoothstep(.5, .42, max(abs(f.x), abs(f.y))); s += d / max(r, .001) * a;
+	}
+	return s;
+}
+float3 DhRunnels(float2 p, float t)
+{
+	p.x *= 9.; float cx = floor(p.x); float h = DhHash12(float2(cx, 3.)); p.x += sin(p.y * 7. + h * 40.) * .16; float x = frac(p.x) - .5;
+	float y = p.y * (1.2 + h) + t * (.35 + h * .8) + h * 13.; float d = frac(y); float trail = smoothstep(0., .06, d) * smoothstep(1., .1, d); float w = .16 * trail * step(.45, h);
+	float m = w > .0001 ? smoothstep(w, w * .3, abs(x)) : 0.; return float3(sign(x) * m * smoothstep(0., w + .001, abs(x)) * .5, 0., m);
+}
+struct FDhOut { float3 Color; float Rough; float Metal; float AO; float3 Normal; float Mask; };
+float3 DhFromUE(float3 v) { return v.xzy; }
+
+// Walls, metal, wood, roofs: scanned surface with grime, streaks and rain
+FDhOut DhSurface(Texture2D TC, SamplerState TCSampler, Texture2D TN, SamplerState TNSampler, Texture2D TR, SamplerState TRSampler, Texture2D TG, SamplerState TGSampler,
+	float3 W, float3 DX, float3 DY, float3 N, float3 VCol, float CamDist, float T, float Scale, float3 Tint, float Desat, float NormalPower, float RoughMul, float Metal, float Grime, float Expose, float Wet, float Rain)
+{
+	FDhOut o; float3 p = DhFromUE(W) * .01, dx = DhFromUE(DX) * .01, dy = DhFromUE(DY) * .01, n = normalize(DhFromUE(N)), an = abs(n); float2 uv, ux, uy; float3 Tv, Bv;
+	if (an.y > .6) { uv = p.xz; ux = dx.xz; uy = dy.xz; Tv = float3(1, 0, 0); Bv = float3(0, 0, 1); }
+	else if (an.x > an.z) { float s = sign(n.x); uv = float2(-p.z * s, -p.y); ux = float2(-dx.z * s, -dx.y); uy = float2(-dy.z * s, -dy.y); Tv = float3(0, 0, -s); Bv = float3(0, -1, 0); }
+	else { float s = sign(n.z); uv = float2(p.x * s, -p.y); ux = float2(dx.x * s, -dx.y); uy = float2(dy.x * s, -dy.y); Tv = float3(s, 0, 0); Bv = float3(0, -1, 0); }
+	float2 q = uv / Scale, qx = ux / Scale, qy = uy / Scale;
+	float3 c = DH_TEX(TC, q, qx, qy).rgb, r = DH_TEX(TR, q, qx, qy).rgb; float2 nm = DH_TEX(TN, q, qx, qy).xy * 2. - 1.; float nz = sqrt(max(0., 1. - dot(nm, nm)));
+	float big = DhFbm(uv * .23 + 5.), mid = DH_TEX(TG, uv * .11, ux * .11, uy * .11).r;
+	c = lerp(c, dot(c, float3(.3, .59, .11)).xxx, Desat) * Tint * VCol; c *= lerp(.72, 1.18, big);
+	bool wall = an.y < .5;
+	float str = wall ? smoothstep(.45, .95, DhNoise(float2(uv.x * 3.1, uv.y * .16)) * .6 + DhNoise(float2(uv.x * 11., uv.y * .32)) * .4) : 0.;
+	float low = wall ? smoothstep(1.7, 0., p.y + big * .8 - .2) : 0.;
+	float g = saturate((str * .7 + low * .8 + smoothstep(.55, .2, mid) * .5) * Grime); c = lerp(c, c * float3(.26, .24, .22), g);
+	float wet = Wet * Expose * (wall ? saturate(.35 + str * .8 + low) : 1.);
+	float2 sl = nm * NormalPower; float ro = clamp(r.g * RoughMul + g * .15, .05, 1.);
+	if (wall && Rain > 0. && CamDist < 22.) { float3 run = DhRunnels(uv, T) * Expose * smoothstep(22., 12., CamDist); sl += run.xy * .5 * wet; ro = lerp(ro, .12, run.z * wet * .7); }
+	c *= lerp(1., .58, wet); ro = lerp(ro, ro * .42 + .06, wet);
+	if (!wall && n.y > 0.) { float pud = smoothstep(.52, .66, big + (r.r - .5) * .2) * wet; sl = lerp(sl, DhRipples(uv, T) * .5 * Rain * smoothstep(26., 8., CamDist), pud); ro = lerp(ro, .05, pud); c *= lerp(1., .7, pud); }
+	o.Color = c; o.Rough = ro; o.Metal = Metal * lerp(r.b, 1., .6) * (1. - g * .5); o.AO = r.r; o.Mask = 1.;
+	o.Normal = DhFromUE(normalize(Tv * sl.x - Bv * sl.y + n * max(nz, .2))); return o;
+}
+
+// Wet asphalt: cracks, tar seams, patches, puddles with rings, oil, worn paint
+FDhOut DhGround(Texture2D TC, SamplerState TCSampler, Texture2D TN, SamplerState TNSampler, Texture2D TR, SamplerState TRSampler, Texture2D TC2, SamplerState TC2Sampler, Texture2D TN2, SamplerState TN2Sampler, Texture2D TG, SamplerState TGSampler,
+	float3 W, float3 DX, float3 DY, float3 N, float3 VCol, float CamDist, float T, float Paint, float3 PaintColor, float Wet, float Rain)
+{
+	FDhOut o; float2 uv = W.xy * .01, ux = DX.xy * .01, uy = DY.xy * .01; float px = max(length(ux), length(uy)); float big = DhFbm(uv * .17), mid = DhFbm(uv * .9 + 30.), gr = DH_TEX(TG, uv * .07, ux * .07, uy * .07).r;
+	float2 u1 = uv / 3.4, u1x = ux / 3.4, u1y = uy / 3.4, u2 = uv.yx / 2.3, u2x = ux.yx / 2.3, u2y = uy.yx / 2.3;
+	float3 a = DH_TEX(TC, u1, u1x, u1y).rgb, b = DH_TEX(TC2, u2, u2x, u2y).rgb; a = lerp(dot(a, .33).xxx, a, .5); b = lerp(dot(b, .33).xxx, b, .3);
+	float2 na = DH_TEX(TN, u1, u1x, u1y).xy * 2. - 1., nb = DH_TEX(TN2, u2, u2x, u2y).xy * 2. - 1.; float rr = DH_TEX(TR, u1, u1x, u1y).g;
+	float2 cs = float2(7.3, 5.1), pc = floor(uv / cs), pf = abs(frac(uv / cs) - .5) * cs, ph = DhHash22(pc), ps = float2(.8 + ph.x * 2., .5 + ph.y * 1.4); float has = step(.62, DhHash12(pc + 9.));
+	float pd = max(pf.x - ps.x, pf.y - ps.y) + (mid - .5) * .1; float patchy = smoothstep(.02, -.02, pd) * has, seam = smoothstep(.055, .02, abs(pd)) * has;
+	float mixv = saturate(smoothstep(.42, .6, big) * .8 + patchy); float3 c = lerp(a * .62, b * .74, mixv); float2 n3 = lerp(na, nb, mixv); c *= lerp(1., .55, patchy) * lerp(.75, 1.2, mid);
+	float2 cw = uv + float2(DhFbm(uv * 1.3), DhFbm(uv * 1.3 + 9.)) * 1.7; float cv = abs(DhNoise(cw * .42) - .5); float crack = smoothstep(.012 + px * .4, .003, cv) * smoothstep(.45, .6, DhFbm(uv * .3 + 60.));
+	float tar = max(seam, crack * .9); c = lerp(c, .012, tar * .85); float edge = VCol.r;
+	float h = big * .75 + mid * .25 - edge * .20 + tar * .02 - (1. - VCol.g) * .06; float pud = smoothstep(.492, .425, h) * Wet, damp = Wet * lerp(.62, 1., smoothstep(.62, .42, h));
+	float oil = smoothstep(.62, .75, DhFbm(uv * .55 + 90.)) * smoothstep(.35, .6, mid);
+	c = lerp(c, c * float3(.4, .38, .35), smoothstep(.5, .2, gr) * .5 + edge * .4); float ro = rr; o.Mask = 1.;
+	if (Paint > .5) { float wear = smoothstep(.30, .58, DhFbm(uv * 2.6 + 4.) + (rr - .6) * .5 - crack); o.Mask = wear < .32 ? 0. : 1.; c = lerp(c, PaintColor * .62 * lerp(.6, 1., mid), wear * .85); ro *= .8; }
+	c *= lerp(1., .42, damp); ro = lerp(ro, .30 + .18 * mid, damp); ro = lerp(ro, .035, pud); c *= lerp(1., .55, pud);
+	float2 sl = n3 * lerp(1.1, .55, damp); sl *= 1. - pud * .97; float rf = smoothstep(30., 7., CamDist) * Rain; if (rf > 0.) sl += DhRipples(uv, T) * (.38 * pud + .05 * damp) * rf;
+	sl += (float2(DhNoise(uv * 3. + T * .7), DhNoise(uv * 3. - T * .6 + 7.)) - .5) * .012 * pud;
+	float3 irid = .5 + .5 * cos(6.283 * (float3(0., .33, .67) + DhFbm(uv * 1.7 + 3.) * 2.6)); o.Color = lerp(c, c + irid * .012, oil * damp); o.Rough = ro; o.Metal = 0.; o.AO = 1.;
+	o.Normal = normalize(float3(sl.x, -sl.y, 1.)); return o;
+}
+
+// A pane of wet glass over a room that is worked out per pixel. P and C: pixel and camera in the pane's own space, metres, y up, z out to the street.
+float3 DhWindow(Texture2D TW, SamplerState TWSampler, float3 P, float3 C, float Seed, float Lit, float T, float CamDist, out float Rough, out float3 Base)
+{
+	const float roomz = 3.4; float3 rd = normalize(P - C) + 1e-5, ro = float3(P.xy, 0.);
+	float3 lo = float3(-1. - frac(Seed * 7.3), -.95, -roomz * (.7 + frac(Seed * 3.1) * .7)), hi = float3(1. + frac(Seed * 5.7), 1.15, 0.);
+	float3 inv = 1. / rd, tb = max((lo - ro) * inv, (hi - ro) * inv); float t = min(tb.x, min(tb.y, tb.z)); float3 h = ro + rd * t; bool ix = t == tb.x, iy = !ix && t == tb.y;
+	float2 wuv = ix ? h.zy : (iy ? h.xz : h.xy); float lod = saturate((CamDist - 6.) / 60.) * 6.; float3 wc = TW.SampleLevel(TWSampler, wuv * .45 + Seed, lod).rgb;
+	float3 hue = .5 + .5 * cos(6.28 * (float3(0., .12, .22) + Seed * 3.7)); wc = lerp(wc, dot(wc, .33).xxx, .6) * lerp(float3(.85, .72, .55), hue, .28);
+	if (iy && rd.y < 0.) wc *= float3(.38, .25, .16);
+	if (!ix && !iy) { float2 fr = abs(h.xy - float2(.3 - frac(Seed * 11.) * .8, .25)) - float2(.28, .2); float f = max(fr.x, fr.y); if (f < 0.) wc = f > -.035 ? float3(.05, .03, .02) : hue * .35; float2 dr = abs(h.xy - float2(-1.1 + frac(Seed * 17.) * 2.4, -.25)) - float2(.38, .72); if (max(dr.x, dr.y) < 0.) wc = float3(.10, .07, .05); }
+	for (int i = 0; i < 2; i++) { float z = i == 0 ? -.9 : -1.9, tt = (z - ro.z) / rd.z; if (tt > 0. && tt < t) { float2 q = ro.xy + rd.xy * tt; float hs = DhHash12(float2(floor(q.x * 1.6 + Seed * 31.), i + Seed * 9.)); if (q.y < -.95 + hs * (i == 0 ? .62 : 1.35) && hs > .25 && q.x > lo.x && q.x < hi.x) { wc = lerp(float3(.08, .05, .035), hue * .15, hs * .5) * (.7 + .5 * DhNoise(q * 9.)); t = tt; h = ro + rd * tt; } } }
+	float3 lp = float3(.25 * sin(Seed * 40.), .85, lo.z * .5); float d = length(h - lp); float3 warm = lerp(float3(1., .60, .26), float3(.72, .85, 1.), step(.80, frac(Seed * 13.7))); float fl = 1., mode = frac(Seed * 29.3);
+	if (mode > .88) fl = .55 + .45 * step(.35, DhNoise(float2(T * 9., Seed * 99.))) * step(.2, DhNoise(float2(T * 1.7, Seed * 9.)));
+	float3 lc = warm * fl; if (mode < .16) lc = float3(.30, .48, 1.) * (.35 + .65 * DhNoise(float2(T * 5., Seed * 50.)) * DhNoise(float2(T * 1.3 + 5., Seed * 70.)) * 1.8);
+	float3 inside = wc * lc * Lit * (1.5 / (.35 + d * d * .55)); inside += lc * Lit * 1.8 * smoothstep(.16, .10, d);
+	float cm = frac(Seed * 19.1), cov = 0.; float3 cc = 0.; float2 g = P.xy + rd.xy / max(-rd.z, .2) * .05; float open = .16 + frac(Seed * 23.) * .34, soft = .02 + CamDist * .002;
+	if (cm < .45) { cov = smoothstep(open - soft, open, abs(g.x)); float fold = .5 + .5 * sin(g.x * 62. + sin(g.y * 3.) * .8) * smoothstep(40., 12., CamDist); cc = lerp(float3(.75, .62, .45), hue, .35) * (.35 + .65 * fold); }
+	else if (cm < .75) { float dn = .5 - frac(Seed * 37.) * .95, sl = lerp(frac(g.y * 24.), .5, smoothstep(10., 28., CamDist)); cov = step(dn, g.y) * lerp(smoothstep(0., .25, sl), .85, smoothstep(10., 28., CamDist)); cc = float3(.62, .58, .5) * (.4 + .6 * sl); }
+	inside = lerp(inside, cc * (lc * Lit * .42 + .004), cov); float broken = step(.965, frac(Seed * 53.)); inside *= 1. - broken * .8; float dirt = DhFbm(P.xy * 5. + Seed * 20.);
+	Base = float3(.012, .014, .016) + .05 * smoothstep(.5, .85, dirt); Rough = lerp(.06, .42, smoothstep(.45, .8, dirt)); return max(0., inside * (1. - .45 * smoothstep(.45, .9, dirt)) * 1.5);
+}
+
+// Car paint in the car's own space, metres, y up, nose to -z: seams, two tones, rust, dirt, beads of rain under a clear coat
+float DhLine(float d) { return smoothstep(.0055, .0025, abs(d)); }
+float3 DhCarPaint(float3 p, float3 n, float3 WN, Texture2D TS, SamplerState TSSampler, float Cd, float T, float3 Col, float4 Col2, float4 Doors, float4 Shape, float4 Ends, float Dirt, float Age, float Wet,
+	out float Rough, out float Metal, out float Coat, out float CoatRough, out float3 Nrm)
+{
+	float belt = Shape.x, rock = Shape.y, halfw = Shape.z, arch_r = Shape.w; n = normalize(n);
+	float side = smoothstep(.55, .75, abs(n.x)), upn = smoothstep(.6, .8, n.y), seam = 0.;
+	if (side > .3 && p.y > rock + .06) { for (int i = 0; i < 4; i++) seam = max(seam, DhLine(p.z - Doors[i])); if (p.z > Doors.x && p.z < max(Doors.y, Doors.z > 50. ? Doors.y : Doors.z)) seam = max(seam, DhLine(p.y - rock - .075)); }
+	if (upn > .3 && p.y < belt + .15) { if (p.z < Ends.x + .02) seam = max(seam, DhLine(abs(p.x) - halfw * .84)); if (p.z < 0.) seam = max(seam, DhLine(p.z - Ends.x - .015)); }
+	seam *= smoothstep(26., 12., Cd); float3 c = Col * 1.3; if (Col2.a > .5) c = lerp(c, Col2.rgb, step(abs(p.y - (rock + (belt - rock) * .22)), (belt - rock) * .22));
+	float n1 = DhFbm(p.zy * 3. + p.x * 2.), arch = 0., rim = 0.; for (int k = 0; k < 2; k++) { float a = length(float2(p.z - Ends[2 + k], p.y - arch_r + .06)); arch = max(arch, smoothstep(arch_r + .16, arch_r, a)); rim = max(rim, smoothstep(arch_r + .085, arch_r + .01, a)); }
+	float rst = saturate(max(rim * side, smoothstep(rock + .13, rock + .02, p.y)) * smoothstep(.44, .62, n1) * smoothstep(.35, .8, Age) * 1.2), gm = saturate(smoothstep(rock + .45, rock, p.y) * .9 + arch * .4) * Dirt * (.5 + n1);
+	float film = TS.SampleLevel(TSSampler, p.zy * .35 + p.x * .2, saturate(Cd / 30.) * 4.).r;
+	c = lerp(c, float3(.10, .042, .018) * (.6 + n1), rst); c = lerp(c, float3(.028, .025, .022), min(gm, .85)); c = lerp(c, c * .75 + .006, (1. - film) * Age * .6);
+	float near = smoothstep(9., 3., Cd); float2 sl = 0.;
+	if (near > 0. && Wet > 0.) { float2 q = (abs(n.x) > .6 ? p.zy : p.xz) * 62., id = floor(q), hh = DhHash22(id), f = frac(q) - .5 - (hh - .5) * .5; float rad = .12 + .26 * hh.x * hh.y, bead = smoothstep(rad, rad * .75, length(f)) * step(.42, hh.y) * near * Wet; sl += f / max(rad, .01) * bead * .55; sl += DhRunnels((abs(n.x) > .6 ? p.zy : p.xy) * 1.4, T).xy * near * .35 * side * Wet; }
+	c *= 1. - seam * .93; Rough = clamp(lerp(.32, .32 * .8, Wet) + Age * .22 + gm * .4 + rst * .4, .12, 1.); Metal = .35 * (1. - gm) * (1. - rst); Coat = (1. - seam) * clamp(1. - gm * .8 - rst - Age * .25, .05, 1.); CoatRough = lerp(.12 + Age * .2, .04 + Age * .05, Wet);
+	float3 t = normalize(cross(abs(WN.z) > .9 ? float3(1, 0, 0) : float3(0, 0, 1), WN)), b = cross(WN, t); Nrm = normalize(WN + (t * sl.x + b * sl.y) * .35); return c;
+}
+float3 DhCarPart(float3 p, float3 n, Texture2D TC, SamplerState TCSampler, float Cd, float T, float3 Tint, float Uv, float HasC, float RoughV, float MetalV, float Mottle, float Wet, out float Rough, out float Metal, out float3 Nrm)
+{
+	float3 an = abs(normalize(n)); float2 uv = (an.y > .6 ? p.xz : an.x > an.z ? p.zy : p.xy) * Uv; float3 c = Tint; float m = DhFbm(uv * 1.7 + 3.);
+	if (HasC > .5) { float3 t = TC.SampleLevel(TCSampler, uv, saturate(Cd / 14.) * 5.).rgb; c *= t / max(.08, dot(TC.SampleLevel(TCSampler, uv, 9.).rgb, .333)); }
+	c *= lerp(1., .45 + m * 1.1, Mottle); Rough = saturate(RoughV + (m - .5) * Mottle * .5); Metal = MetalV; Nrm = float3(0, 0, 1); return c;
+}
+
+// Rain: every quad is one drop, wrapped in a box round the camera and stretched along its fall. Metres, world space. w = how strong
+float4 DhRain(float2 Uv, float4 S, float3 C, float T, float Rain)
+{
+	const float3 Box = float3(17., 17., 11.); float3 v = float3(1.1, .5, -10.5 * (.85 + .3 * S.w)); float3 p = S.xyz * Box + v * T; float3 q = p - C + Box * .5; p = q - floor(q / Box) * Box - Box * .5 + C;
+	float3 dir = normalize(v), toc = normalize(C - p), side = normalize(cross(dir, toc)); float d = length(C - p), w = max(.0024, d * .0016);
+	float a = smoothstep(.5, 1.6, d) * smoothstep(Box.x * .5, Box.x * .32, d) * (.0024 / w) * Rain; return float4(p + side * (Uv.x - .5) * w + dir * (Uv.y - .5) * (.30 + S.w * .22), a);
+}

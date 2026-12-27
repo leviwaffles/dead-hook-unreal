@@ -1,0 +1,16 @@
+#include "DHRain.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/PlayerController.h"
+#include "UObject/ConstructorHelpers.h"
+
+ADHRain::ADHRain()
+{
+	PrimaryActorTick.bCanEverTick = true; PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+	Drops = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Drops")); RootComponent = Drops; Drops->SetCollisionProfileName(TEXT("NoCollision")); Drops->SetCastShadow(false); Drops->SetBoundsScale(12.f); Drops->bAffectDistanceFieldLighting = false; Drops->bAffectDynamicIndirectLighting = false;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> M(TEXT("/Game/Cars/raindrops.raindrops")); if (M.Succeeded()) Drops->SetStaticMesh(M.Object);
+}
+void ADHRain::Tick(float Dt)
+{
+	Super::Tick(Dt); if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) { FVector P; FRotator R; PC->GetPlayerViewPoint(P, R); SetActorLocation(P); }
+}
