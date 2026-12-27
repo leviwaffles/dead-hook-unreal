@@ -1,6 +1,14 @@
 # Dead Hook in Unreal: decisions
-- Separate project from the Godot game, which stays playable. Stages: 1 one street, 2 towing/traffic/people/police, 3 city/garage/Danny/Free Roam, 4 subway/story/LAN.
+- Separate project from the Godot game, which stays playable.
 - The street comes out of the old game: `scenes/ue_export.tscn` (Godot repo) -> `tools/bake.py`, `tools/cars.py` -> `tools/editor/imp.py`, `mats.py`, `cars.py`, `people.py`, `level.py`. The export needs the real renderer; headless returns empty copies.
 - Lumen in software, virtual shadow maps, TSR, fixed exposure. No hardware ray tracing: the target card is a GTX 1660 Ti (24-27 ms a frame at 1080p on 2026-12-26).
 - Cars use their own springs and tyres (`DHCar.cpp`), carried over from the old game's numbers, not Chaos vehicles.
 - Mesh materials are set through `UDHTools::Dress`; the editor's own calls rebuild every mesh.
+- **The whole game (2026-12-27).** City, story, jobs, garage, shops, subway, LAN and menus run in Unreal from data taken out of the Godot game: `Content/Data/city.json` (what stands where), `story.json` (45 nights, upgrades, places), `cars.json` (48 kinds).
+- The city is put up in pieces round the player (`DHTown`): cars, people and loose things over a block that is not there yet wait instead of falling.
+- The story runner (`DHStory`) plays the old steps one after another. The big crimes (`DHCrimes`) are made out of the same simple steps, so they are shorter than in the Godot game: no crew planning, no strongroom prisoners, no raids on the garage, no dog, no roof jobs, no docks trading, no wearing the uniform.
+- Trains keep a timetable; one gets on and off with a key at the doors, not by walking through them.
+- LAN (`DHNet`): small UDP packets, port 27416, 20 a second, up to four. Everybody has their own traffic, police and jobs; people and their cars are shown to each other. Not shared: the story, towing, fighting each other.
+- The save is `Saved/DeadHook/progress.json`, apart from the Godot game's. Written whole beside the old one, then moved over it. Tests never touch it (`-Test`, `-Act`), and `-Save=name` uses another.
+- Tests: `allnights.sh` (a robot plays all 45 nights; it jumps from place to place, so it proves the order of things and not the driving), `alljobs.sh`, `ui.sh <script>` (cross, tow, chase, fight, subway, stairs, house), `monkey.sh <seed> <seconds>` (random keys).
+- The voice maker and Unreal must not use the graphics card at the same time: the card hangs and the game dies. `polite.py` holds the voices while any Unreal runs.

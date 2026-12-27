@@ -27,5 +27,5 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Nick") TObjectPtr<USpringArmComponent> Arm; UPROPERTY(VisibleAnywhere, Category = "Nick") TObjectPtr<UCameraComponent> Eye;
 	UPROPERTY() FDHMoves Moves; void Act(class ADHCity* City, float& F, float& R, float& Gas, float& Stop, bool& bHand, bool& bRun); int32 Stage = 0; double StageAt = 0.; bool bOk = false; float Foot = 0.f;
 	float Lift = 0.f, Shot = 0.f, Pressed = 0.f, PressedF = 0.f; bool bBlock = false; TArray<FVector> Way; int32 Fist = 0; FString Last; void Climbs(TArray<struct FDHOffer>& Out); void Swing();
-	float Yaw = 0.f, Pitch = -8.f, Quiet = 0.f, Logged = 0.f; int32 LastSee = 0; TArray<float> Snaps; int32 Snapped = 0;
+	float Yaw = 0.f, Pitch = -8.f, Quiet = 0.f, Logged = 0.f; int32 LastSee = 0, Presses = 0; TArray<float> Snaps; int32 Snapped = 0;
 };
