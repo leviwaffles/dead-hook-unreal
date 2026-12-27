@@ -81,7 +81,7 @@ void UDHTow::TickComponent(float Dt, ELevelTick Type, FActorComponentTickFunctio
 {
 	Super::TickComponent(Dt, Type, F); if (!Truck) return; Clock += Dt; ADHCity* City = ADHCity::Get(this); auto Knock = [&](float P) { if (City) City->Sound(TEXT("clank"), Hook(), 1.f, P); };
 	if (Step != Rest && Step != Away && !IsValid(Load)) { Load = nullptr; Step = Away; }
-	float T = Dt; if (Load) T *= FMath::Clamp(4200.f / Load->Mass, .45f, 1.f);
+	float T = Dt; if (Load) T *= FMath::Clamp(4200.f / Load->Mass, .45f, 1.f) * Fast;
 	switch (Step)
 	{
 	case Rest: break;

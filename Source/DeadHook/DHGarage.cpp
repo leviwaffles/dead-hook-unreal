@@ -32,7 +32,7 @@ bool UDHGarage::Buy(const FRow& R)
 }
 void UDHGarage::Refit(ADHCar* T)
 {
-	UDHState* S = UDHState::Get(this); if (!T || !S) return; static TMap<TWeakObjectPtr<ADHCar>, FVector2D> Base; const FVector2D* B = Base.Find(T); if (!B) B = &Base.Add(T, FVector2D(T->Push, T->Top)); const int32 E = S->Has(TEXT("engine")); T->Push = B->X * (1. + .2 * E); T->Top = B->Y * (1. + .1 * E); T->Toughness = 2.5f + 1.5f * S->Has(TEXT("armor")); if (T->Gear) T->Gear->Fast = 1.f + .45f * S->Has(TEXT("winch"));
+	UDHState* S = UDHState::Get(this); if (!T || !S) return; static TMap<TWeakObjectPtr<ADHCar>, FVector2D> Base; const FVector2D* B = Base.Find(T); if (!B) B = &Base.Add(T, FVector2D(T->Push, T->Top)); const int32 E = S->Has(TEXT("engine")); T->Push = B->X * (1. + .2 * E); T->Top = B->Y * (1. + .1 * E); T->Toughness = 2.5f + 1.5f * S->Has(TEXT("armor")); { const int32 Rm = S->Has(TEXT("ram")); for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (*It != T) It->Beaten = Rm && FVector::Dist2D(It->GetActorLocation(), T->GetActorLocation()) < 900. ? 1.f + .5f * Rm : 1.f; if (Rm) T->Toughness += .7f * Rm; } if (T->Gear) T->Gear->Fast = 1.f + .45f * S->Has(TEXT("winch"));
 }
 /** Puts up what has been bought. */
 void UDHGarage::Dress()

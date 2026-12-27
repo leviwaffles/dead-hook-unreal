@@ -142,7 +142,7 @@ void ADHCar::Tick(float Dt)
 	Clock += Dt; Sounds(Dt);
 	if (BarMats.Num() == 2) { const float P = FMath::Fmod(Clock * 2.6f, 1.f); for (int32 I = 0; I < 2; I++) { const bool bLit = bSiren && (I ? P > .5f : P < .5f) && FMath::Fmod(P * 6.f, 1.f) < .62f; BarMats[I]->SetScalarParameterValue(TEXT("glow"), bLit ? 45.f : .15f); BarLights[I]->SetVisibility(bLit); BarLights[I]->SetIntensity(75.f); } }
 	if (bHitched) return;
-	const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
+	const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness * Beaten); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
 	if (Alarm > 0.f) { const float Was = FMath::Fmod(Alarm, 1.1f); Alarm -= Dt; if (FMath::Fmod(FMath::Max(0.f, Alarm), 1.1f) > Was) if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("horn"), GetActorLocation(), .8f, 1.15f); }
 	if (!bDriven && V.SizeSquared() < .0009) Idle++; else Idle = 0;
 	if (Idle > 90) { if (Hull->IsAnyRigidBodyAwake()) Hull->PutAllRigidBodiesToSleep(); return; } // parked and settled

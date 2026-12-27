@@ -65,10 +65,10 @@ void ADHNick::GetOut(bool bForce)
 
 void ADHNick::Tick(float Dt)
 {
-	Super::Tick(Dt); Clock += Dt; ADHCity* City = ADHCity::Get(this); bool bTow = false; APlayerController* PC = Cast<APlayerController>(GetController()); if (!PC) return;
+	Super::Tick(Dt); { ADHTown* T = ADHTown::Get(this); if (!T || T->Ready()) Clock += Dt; } ADHCity* City = ADHCity::Get(this); bool bTow = false; APlayerController* PC = Cast<APlayerController>(GetController()); if (!PC) return;
 	float F = 0.f, R = 0.f, Lx = 0.f, Ly = 0.f, Gas = 0.f, Stop = 0.f; bool bRun = false, bHand = false, bUse = false, bUseDown = false, bTowDown = false, bHitL = false, bHitR = false; bBlock = bAiming = false; UDHState* St = UDHState::Get(this); ADHStory* Story = ADHStory::Get(this);
 	auto On = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; auto Ax = [PC](const FKey& K) { const float V = PC->GetInputAnalogKeyState(K); return FMath::Abs(V) < .16f ? 0.f : V; };
-	if (bMenu) {} else if (Script.IsEmpty())
+	if (bMenu && Script.IsEmpty()) {} else if (Script.IsEmpty())
 	{
 		F = float(On(EKeys::W) || On(EKeys::Up)) - float(On(EKeys::S) || On(EKeys::Down)); R = float(On(EKeys::D) || On(EKeys::Right)) - float(On(EKeys::A) || On(EKeys::Left)); Gas = FMath::Max(F, 0.f); Stop = FMath::Max(-F, 0.f);
 		F = FMath::Clamp(F + Ax(EKeys::Gamepad_LeftY), -1.f, 1.f); R = FMath::Clamp(R + Ax(EKeys::Gamepad_LeftX), -1.f, 1.f); Gas = FMath::Max(Gas, PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)); Stop = FMath::Max(Stop, PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis));
@@ -156,6 +156,24 @@ void ADHNick::Act(ADHCity* City, float& F, float& R, float& Gas, float& Stop, bo
 	if (Script == TEXT("walk")) { F = T > 1.5 && T < 9. ? 1.f : 0.f; bRun = T > 5.; }
 	else if (Script == TEXT("drive")) { if (T > 1. && !Car && T < 11.) GetIn(Truck); Gas = T > 2. && T < 7. ? 1.f : 0.f; R = T > 4. && T < 4.6 ? -.5f : T > 4.6 && T < 5.2 ? .5f : 0.f; Stop = T > 7. && T < 9.2 ? 1.f : 0.f; if (T > 10.5 && Car) GetOut(true); }
 	else if (Script == TEXT("town")) Long = 60.;
+	else if (Script == TEXT("cross") && Truck) // right across the city by the streets, with the keys
+	{
+		Long = 210.; static const int32 Rt[][2] = { { 1, 0 }, { 3, 0 }, { 3, 2 }, { 5, 2 }, { 5, -2 }, { 2, -2 }, { 2, 3 }, { -2, 3 }, { -2, -3 }, { 0, -3 }, { 0, 0 } }; if (Stage == 0) { if (T > 1.) { Truck->Place(FVector(0., -3820., 5.), FVector(1, 0, 0)); GetIn(Truck); Next(TEXT("rolling")); } }
+		else if (Stage <= int32(UE_ARRAY_COUNT(Rt)) && Car) { const FVector2D A = ADHCity::Crossing(Rt[Stage - 1][0], Rt[Stage - 1][1]), P = FVector2D(Car->GetActorLocation()) * .01, D = A - P; const FVector2D H = FMath::Abs(D.X) > FMath::Abs(D.Y) ? FVector2D(FMath::Sign(D.X), 0) : FVector2D(0, FMath::Sign(D.Y)); const FVector2D R2(-H.Y, H.X); const double Off = (P - A) | R2; const FVector2D Aim = H * 12. + R2 * (1.9 - Off); const double An = FMath::FindDeltaAngleDegrees(Car->GetActorRotation().Yaw, FMath::RadiansToDegrees(FMath::Atan2(Aim.Y, Aim.X))); R = FMath::Clamp(float(An) * .035f, -1.f, 1.f); const double Left = D | H; const float Want = Left < 34. || FMath::Abs(An) > 25. ? 6.5f : 15.f; Gas = Car->Speed < Want ? .9f : 0.f; Stop = Car->Speed > Want + 2.f ? .7f : 0.f; if (Left < 7.5) Next(TEXT("corner")); if (In > 45.) { UE_LOG(LogTemp, Error, TEXT("ACT cross STUCK at %.0f %.0f"), P.X, P.Y); Next(TEXT("STUCK")); } }
+		else if (Stage > int32(UE_ARRAY_COUNT(Rt))) Long = T;
+	}
+	else if (Script == TEXT("fight") && City) // three men, with the fists
+	{
+		Long = 60.; if (Stage == 0 && T > 1.) { for (int32 I = 0; I < 3; I++) { ADHPerson* O = ADHPerson::Make(this, GetActorLocation() + FVector(350. + I * 90., I * 150. - 150., -80.), 180.f, I); O->bFoe = true; O->Hp = 60.f; O->Might = .6f; O->Attack(this); O->Tags.Add(TEXT("test")); } Next(TEXT("three men")); }
+		else if (Stage == 1) { ADHPerson* B = nullptr; double D = 1e9; for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) if (It->Tags.Contains(TEXT("test")) && It->Mood != ADHPerson::Down) { const double X = FVector::Dist(It->GetActorLocation(), GetActorLocation()); if (X < D) { D = X; B = *It; } } if (!B) Next(*FString::Printf(TEXT("all down, Nick has %.0f"), Hp)); else { const FVector W = (B->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(); Yaw = W.Rotation().Yaw; F = D > 130. ? 1.f : 0.f; bRun = D > 400.; if (D < 150.) { SetActorRotation(FRotator(0., Yaw, 0.)); Punch(1 + (Fist++ & 1)); } } if (In > 45.) Next(TEXT("NOT DONE")); }
+		else if (Stage == 2 && In > 1.5) { TArray<FDHOffer> E, Fs; Offers(E, Fs); FString S2; for (const FDHOffer& O : E) S2 += O.Text + TEXT(" | "); Next(*S2); for (const FDHOffer& O : E) if (O.Text.StartsWith(TEXT("Pick them"))) { O.Do(); break; } } else if (Stage == 3 && In > 2.) { Next(Body ? TEXT("carrying a man") : TEXT("NOT CARRYING")); DropIt(); } else if (Stage == 4 && In > 2.) Long = T;
+	}
+	else if (Script == TEXT("subway") && City) // down the stairs, onto a train, off again
+	{
+		Long = 150.; UDHUnder* U = UDHUnder::Get(this); FVector P, D; UDHUnder::Track(UDHUnder::Stations[0], P, D); const FVector In2(-D.Y, D.X, 0.), At = (P + In2 * 3.2) * 100.; TArray<FDHOffer> E; if (Stage == 0 && T > 1.) { Put(FVector(At.X, At.Y, -780.), 0.f); Next(TEXT("on the platform")); } else if (Stage == 1 && In > 3.) { U->Offers(this, E); if (E.Num()) { E[0].Do(); Next(TEXT("boarded")); } else if (In > 90.) { Next(TEXT("NO TRAIN")); } } else if (Stage == 2 && In > 25.) { U->Offers(this, E); if (E.Num()) { const FString W = E[0].Text; E[0].Do(); Next(*W); } } else if (Stage == 3 && In > 3.) { Next(*FString::Printf(TEXT("standing at z %.1f"), GetActorLocation().Z * .01)); Long = T + .5; }
+	}
+	else if (Script == TEXT("stairs")) { Long = 26.; if (Stage == 0 && T > 1.) { FVector P, D; UDHUnder::Track(UDHUnder::Stations[0], P, D); Put(FVector(P.X * 100. - 2600., P.Y * 100. - 805., 105.), 0.f); Next(TEXT("top")); } else { Yaw = 0.f; F = In > 1. && Stage ? 1.f : 0.f; } }
+	else if (Script == TEXT("idle")) Long = 9.;
 	else if (Script == TEXT("tow") && G)
 	{
 		Long = 40.;
@@ -173,7 +191,7 @@ void ADHNick::Act(ADHCity* City, float& F, float& R, float& Gas, float& Stop, bo
 		else if (Stage == 2 && In > 5.) { GetIn(Truck); City->Heat = 1.f; City->LastSeen = Where(); Next(Truck == Car ? TEXT("in the truck at the yard") : TEXT("NOT IN")); }
 		else if (Stage == 3) { Gas = In < 9. && FMath::Abs(Truck->Speed) < 9.f ? .8f : 0.f; const FVector P = Truck->GetActorLocation() * .01; const double Aim = P.Y > -36. ? -90. : 0.; R = FMath::Clamp(float(FMath::FindDeltaAngleDegrees(Truck->GetActorRotation().Yaw, Aim)) * .04f, -1.f, 1.f); }
 	}
-	if (Snapped < Snaps.Num() && T >= Snaps[Snapped]) FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ProjectDir(), FString::Printf(TEXT(".cache/shots/%s_%d.png"), *Script, ++Snapped)), false, false);
+	if (Snapped < Snaps.Num() && T >= Snaps[Snapped]) FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ProjectDir(), FString::Printf(TEXT(".cache/shots/%s_%d.png"), *Script, ++Snapped)), true, false);
 	const FVector P = Where(); if (T - Logged >= (Long > 30. ? 2. : .5))
 	{
 		Logged = T; int32 Units = 0, Go = 0; double Near = 999.; FString Tr; if (City) for (const FDHDriver& D : City->Drivers) if (ADHCar* C = D.Car.Get()) { if (D.bUnit) { Units++; Near = FMath::Min(Near, FVector::Dist2D(C->GetActorLocation(), P) * .01); } else { if (FMath::Abs(C->Speed) > 1.f) Go++; } Tr += FString::Printf(TEXT(" %.0f,%.0f/%.0f"), C->GetActorLocation().X * .01, C->GetActorLocation().Y * .01, C->Speed); }
