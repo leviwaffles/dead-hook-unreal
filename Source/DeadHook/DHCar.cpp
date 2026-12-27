@@ -92,6 +92,10 @@ static TSharedPtr<FJsonObject> Book()
 	static TSharedPtr<FJsonObject> B; if (!B) { FString T; FFileHelper::LoadFileToString(T, *(FPaths::ProjectContentDir() / TEXT("Data/cars.json"))); FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(T), B); } return B;
 }
 
+static TSharedPtr<FJsonObject> Spec(const FString& W) { const TSharedPtr<FJsonObject>* D = nullptr; return Book() && Book()->TryGetObjectField(W, D) ? (*D)->GetObjectField(TEXT("spec")) : nullptr; }
+int32 ADHCar::PayOf(const FString& W) { const auto S = Spec(W); double V = 300.; if (S) S->TryGetNumberField(TEXT("pay"), V); return int32(V); }
+FString ADHCar::NameOf(const FString& W) { const auto S = Spec(W); FString N = W; if (S) S->TryGetStringField(TEXT("name"), N); return N; }
+
 void ADHCar::Configure(const FString& What, FLinearColor Colour, float HowOld, float HowDirty, bool bLaw)
 {
 	const TSharedPtr<FJsonObject>* D = nullptr; if (!Book() || !Book()->TryGetObjectField(What, D)) { UE_LOG(LogTemp, Error, TEXT("No car called %s"), *What); return; }

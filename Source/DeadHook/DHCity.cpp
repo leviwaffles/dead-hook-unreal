@@ -1,4 +1,5 @@
 #include "DHCity.h"
+#include "DHBadge.h"
 #include "DHCar.h"
 #include "DHNick.h"
 #include "DHPerson.h"
@@ -70,6 +71,7 @@ void ADHCity::Turn(FDHDriver& D, const FVector2D& C)
 void ADHCity::Drive(FDHDriver& D, float Dt)
 {
 	ADHCar* V = D.Car.Get(); if (!V || !V->Sitter || V->bHitched) return; ADHNick* N = Nick(); const FVector2D P = Flat(V->GetActorLocation()), F = FVector2D(V->GetActorForwardVector()).GetSafeNormal(); D.Panic = FMath::Max(0.f, D.Panic - Dt); D.Honk -= Dt;
+	if (D.Halt > 0.f) { D.Halt -= Dt; V->Throttle = 0.f; V->Brake = 1.f; V->bHandbrake = V->Speed < 1.f; return; }
 	const bool bHunt = N && ((D.bUnit && Wanted > 0) || D.bHunter); if (D.bArrived) { V->Throttle = 0.f; V->Brake = 1.f; V->bHandbrake = V->Speed < 1.f; return; } FVector2D Leg(0); const FVector2D* Aim = nullptr; if (D.Route.Num()) { if ((D.Route[0] - P).Size() < 15.) { const FVector2D R0 = D.Route[0]; D.Route.RemoveAt(0); if (D.bLoop) D.Route.Add(R0); else if (!D.Route.Num()) { D.bArrived = true; return; } } Leg = D.Route[0]; if (Cross(P, D.H).Equals(Leg, 5.) && D.Route.Num() > 1) Leg = D.Route[1]; Aim = &Leg; } const FVector2D Goal2 = bHunt ? Flat(bSeen || D.bHunter ? N->Where() : LastSeen) : FVector2D(0); const double Gap = bHunt ? (Goal2 - P).Size() : 1e9; V->bSiren = bHunt && D.bUnit; double Want = D.Panic > 0.f ? D.Cruise * 1.7 : D.Cruise; FVector2D Goal; bool bDirect = false;
 	if (bHunt)
 	{
@@ -187,7 +189,7 @@ bool ADHCity::Sees(const FVector& From, double Reach) const { ADHNick* N = Nick(
 
 void ADHCity::Crime(float Much, const FVector& Where, const FString& Say)
 {
-	bool bLaw = false, bFolk = false; auto Clear = [&](const FVector& E) { FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, E + FVector(0, 0, 60.), Where + FVector(0, 0, 80.), FCollisionObjectQueryParams(ECC_WorldStatic)); };
+	if (ADHBadge* Bg = ADHBadge::Get(this)) if (Bg->Covers(Much)) return; bool bLaw = false, bFolk = false; auto Clear = [&](const FVector& E) { FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, E + FVector(0, 0, 60.), Where + FVector(0, 0, 80.), FCollisionObjectQueryParams(ECC_WorldStatic)); };
 	for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) { if (It->Mood == ADHPerson::Down) continue; const double D = FVector::Dist(It->GetActorLocation(), Where) * .01; if (D < (It->bCop ? 45. : 28.) && Clear(It->GetActorLocation())) { (It->bCop ? bLaw : bFolk) = true; if (!It->bCop && Much > .6f && D < 16.) It->Scare(Where, 6.f); } }
 	if (!bLaw && !bFolk) { if (Wanted == 0) Tell(TEXT("Nobody saw that")); return; }
 	Heat = FMath::Clamp(FMath::Max(Heat + Much, bLaw ? .8f : 0.f), 0.f, 3.2f); Unseen = 0.f; LastSeen = Where; Tell(bLaw ? TEXT("The police saw that") : Say);

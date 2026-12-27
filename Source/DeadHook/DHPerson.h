@@ -20,7 +20,7 @@ public:
 	static FVector2D Corner(const FIntVector& K);
 	/** Which old look goes with which body. */
 	static int32 LookOf(const FString& Name); static ADHPerson* Make(const UObject* On, const FVector& At, float Yaw, int32 Look, bool bLaw = false);
-	float Hp = 100.f, Might = 1.f, Pause = 0.f; FString Who; bool bKeep = false, bFoe = false, bArmed = false, bTied = false, bSitting = false; int32 Seat = 0; FVector Goal = FVector(0); float GoPace = 1.5f; TWeakObjectPtr<AActor> Foe; UPROPERTY() TObjectPtr<ADHCar> LiesIn;
+	int32 Skin = 0; bool Woman() const { return bWoman; } float Hp = 100.f, Might = 1.f, Pause = 0.f; FString Who; bool bKeep = false, bFoe = false, bArmed = false, bTied = false, bSitting = false; int32 Seat = 0; FVector Goal = FVector(0); float GoPace = 1.5f; TWeakObjectPtr<AActor> Foe; UPROPERTY() TObjectPtr<ADHCar> LiesIn;
 	/** A blow; true when that was the last one. */
 	bool Hurt(float Much, const FVector& Way, bool bDeadly = false); void SitIn(ADHCar* C, int32 Where); void Pick(USceneComponent* By); void LayDown(const FVector& At); void Stow(ADHCar* C); void WakeUp(const FVector& At); FVector Lying() const; void GoTo(const FVector& P, float Speed) { Goal = P; GoPace = Speed; Mood = Go; } bool There(float R = 90.f) const { return FVector::Dist2D(GetActorLocation(), Goal) < R; } void Attack(AActor* A) { if (Mood != Down && Mood != Held && Mood != Stowed) { Mood = Fight; Foe = A; } } float Remote = 0.f; bool bAdrift = false; FDHMoves& Body() { return Moves; } void Voice(const TCHAR* What);
 private:

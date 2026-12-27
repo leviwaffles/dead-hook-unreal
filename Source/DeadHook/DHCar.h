@@ -60,6 +60,7 @@ public:
 	UPROPERTY() TObjectPtr<class UDHTow> Gear;
 	/** Whoever sits at the wheel and isn't the player. */
 	UPROPERTY() TObjectPtr<class ADHPerson> Sitter; UPROPERTY() TArray<TObjectPtr<class ADHPerson>> Riders; float Hp = 100.f, Toughness = 1.f; FString Title, Plate, StoryId; bool bLocked = true, bKeep = false, bMine = false, bHot = false, bAlarm = false; float Alarm = 0.f; int32 Room() const { return Kind == TEXT("tow") ? 0 : Mass > 2100.f ? 12 : 5; } FVector Trunk() const { return OnGround(FVector(0., .7, Size.X * .5 + .35)); }
+	static int32 PayOf(const FString& What); static FString NameOf(const FString& What);
 	bool bAdrift = false; float Beaten = 1.f; bool bPlayer = false, bHitched = false, bStolen = false, bSiren = false, bPaid = false; float Knock = 0.f;
 	/** A place in the car's old space, in the world. */
 	FVector OnGround(const FVector& P) const { return GetActorTransform().TransformPosition(Spot(P)); }
@@ -73,6 +74,7 @@ public:
 	/** From the car's old space to the ground space of this actor, in centimetres. */
 	FVector Spot(const FVector& P) const { return FVector(-P.Z, P.X, P.Y) * 100. - FVector(0, 0, HullZ()); }
 private:
+public:
 	double HullZ() const { return ((Belt + Rock) * .5 + .05) * 100.; }
 	void Show(); void Lamps(float BrakeNow); void Drive(float Dt);
 	float SteerNow = 0.f, Clock = 0.f, SirenAt = 0.f, Spin[4] = {}, Comp[4] = { .14f, .14f, .14f, .14f }, Turn[4] = {}, Path = 0.f; FVector LastV = FVector(0); int32 Idle = 0;

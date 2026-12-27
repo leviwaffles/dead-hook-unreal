@@ -1,4 +1,7 @@
 #include "DHStory.h"
+#include "DHBank.h"
+#include "DHKeep.h"
+#include "DHGarage.h"
 #include "DHCar.h"
 #include "DHCity.h"
 #include "DHNick.h"
@@ -84,9 +87,9 @@ void ADHStory::Setup(const FDHJson& N)
 }
 void ADHStory::Begin(int32 Which, int32 From)
 {
-	ADHTown* Town = ADHTown::Get(this); ADHCity* City = ADHCity::Get(this); Night = Which; bAuto = FParse::Param(FCommandLine::Get(), TEXT("Auto")); Steps.Reset(); S = nullptr; City->Night = Night; Objective.Reset(); bMarker = false; if (Which <= 0) { Phase = Play; Title = TEXT("Free Roam"); FString J; if (FParse::Value(FCommandLine::Get(), TEXT("Job="), J)) Job(J); return; }
+	ADHTown* Town = ADHTown::Get(this); ADHCity* City = ADHCity::Get(this); Night = Which; bAuto = FParse::Param(FCommandLine::Get(), TEXT("Auto")); Steps.Reset(); S = nullptr; City->Night = Night; Objective.Reset(); bMarker = false; if (Which <= 0) { Phase = Play; Title = TEXT("Free Roam"); FString J; if (FParse::Value(FCommandLine::Get(), TEXT("Job="), J)) JobAsk = J; return; }
 	const FArr* N = List(Town->Book, TEXT("nights")); if (!N || !N->IsValidIndex(Which - 1)) { Phase = Play; return; } Book = (*N)[Which - 1]->AsObject(); Setup(Book); for (const auto& V : Book->GetArrayField(TEXT("steps"))) { const FDHJson O = V->AsObject(); if (Str(O, TEXT("do")) == TEXT("crime")) Expand(O, Steps); else Steps.Add(O); }
-	const FDHJson L = Obj(Book, TEXT("list")); Title = Str(L, TEXT("title")); Phase = Card; PhaseFor = bAuto ? .1f : 5.f; Index = -1; const FString We = Str(L, TEXT("weather")); City->bDry = We == TEXT("after") || We == TEXT("dry"); if (From > 0 && Steps.IsValidIndex(From)) { Restore(Steps[From]); Enter(From); } else { City->Nick()->Put(FVector(560., -2800., 100.), 90.f); Enter(0); }
+	const FDHJson L = Obj(Book, TEXT("list")); Title = Str(L, TEXT("title")); bHouse = Yes(L, TEXT("house")); Phase = Card; PhaseFor = bAuto ? .1f : 5.f; Index = -1; const FString We = Str(L, TEXT("weather")); City->bDry = We == TEXT("after") || We == TEXT("dry"); if (From > 0 && Steps.IsValidIndex(From)) { Restore(Steps[From]); Enter(From); } else { City->Nick()->Put(FVector(560., -2800., 100.), 90.f); Enter(0); }
 }
 /** Back to the last good moment: Nick, his car and what was in it. */
 void ADHStory::Restore(const FDHJson& St)
@@ -94,7 +97,7 @@ void ADHStory::Restore(const FDHJson& St)
 	ADHCity* City = ADHCity::Get(this); ADHNick* N = City->Nick(); const FDHJson C = Obj(St, TEXT("cp")); FVector P(560., -2800., 100.); double Yaw = 90.; if (C) { if (C->HasField(TEXT("at"))) P = Spot(C) + FVector(0, 0, 100.); if (C->HasField(TEXT("yaw"))) Yaw = 270. - FMath::RadiansToDegrees(Num(C, TEXT("yaw"))); } N->Put(P, Yaw);
 	const FString In2 = Str(C, TEXT("in")), Near = Str(C, TEXT("near")); ADHCar* V = CarOf(In2.IsEmpty() ? Near : In2); if (V) { V->bStolen = true; V->bLocked = false; if (const FArr* To = List(C, TEXT("to"))) { const FVector G = Vec((*To)[0]); static const FVector W[] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0) }; V->Place(FVector(G.X, G.Y, 5.), W[int32((*To)[1]->AsNumber()) & 3]); } if (!In2.IsEmpty()) N->GetIn(V); }
 	const FString Hk = Str(C, TEXT("hooked")); if (!Hk.IsEmpty() && City->Truck && City->Truck->Gear) if (ADHCar* L = CarOf(Hk)) { if (N->Car != City->Truck) { if (N->Car) N->GetOut(true); N->GetIn(City->Truck); } const FVector B = City->Truck->GetActorLocation() - City->Truck->GetActorForwardVector() * 750.; L->Place(FVector(B.X, B.Y, 5.), City->Truck->GetActorForwardVector()); City->Truck->Gear->Attach(L, -1.f); }
-	Wanted(int32(Num(C, TEXT("wanted")))); if (N->Car && Yes(C, TEXT("danny"))) if (ADHPerson* D = Man(TEXT("danny"))) { D->SitIn(N->Car, 1); Mate = D; }
+	for (const FString& X : Names(C, TEXT("folk"))) if (ADHPerson* F = Man(X)) F->SetActorLocation(P + FVector(130., 60., 0.)); Wanted(int32(Num(C, TEXT("wanted")))); if (N->Car && Yes(C, TEXT("danny"))) if (ADHPerson* D = Man(TEXT("danny"))) { D->SitIn(N->Car, 1); Mate = D; }
 }
 
 // ---- one step --------------------------------------------------------------------------------------------------------
@@ -129,16 +132,17 @@ void ADHStory::Enter(int32 I)
 	else if (K == TEXT("escort")) { Bar = 1.f; BarName = Str(S, TEXT("bar")); }
 	else if (K == TEXT("defend")) { Bar = 1.f; BarName = Str(S, TEXT("bar")); }
 	else if (K == TEXT("work")) { const FString Sp = Str(S, TEXT("start")); if (!Sp.IsEmpty()) Special(Sp, S); }
+	if (K == TEXT("bank")) if (ADHBank* Bk = ADHBank::Get(this)) Bk->Start(Str(S, TEXT("part")));
 	for (const FString& B : Names(S, TEXT("bring"))) if (ADHPerson* P = Man(B)) { const FVector At = S->HasField(TEXT("at")) ? Spot(S) : N->Where(); if (Gap(P->GetActorLocation(), At) > 40.) { if (P->Car) P->StepOut(1.); if (P->Mood == ADHPerson::Down || P->Mood == ADHPerson::Stowed) P->WakeUp(At + FVector(220., 160., 0.)); else P->SetActorLocation(At + FVector(220., 160., 100.)); P->Mood = ADHPerson::Wait; } }
 }
 void ADHStory::Next() { if (!S) return; Say(S, TEXT("end")); Clock = -1.f; if (Ring) { Ring->Stop(); Ring = nullptr; } const FString Ev = Str(S, TEXT("event")); if (!Ev.IsEmpty()) Special(Ev, S); if (int32 P = Num(S, TEXT("pay"))) Paid(P, Str(S, TEXT("name"))); if (S) Enter(Index + 1); }
 void ADHStory::Lose(const FString& Why) { if (Phase != Play) return; UE_LOG(LogTemp, Display, TEXT("STORY FAILED night %d step %d %s: %s"), Night, Index, *Doing(), *Why); Fail = Why; Lines.Reset(); if (Night <= 0) { Quit(Why); return; } Phase = Failed; PhaseFor = 5.f; }
 void ADHStory::Paid(int32 M, const FString& For) { if (UDHState* Q = UDHState::Get(this)) Q->Earn(M); ADHCity* C = ADHCity::Get(this); C->Sound(TEXT("under_chime"), C->Nick()->Where(), .8f); Tell(FString::Printf(TEXT("$%s%s%s"), *UDHState::Money(M), For.IsEmpty() ? TEXT("") : TEXT("  for "), *For)); }
-void ADHStory::Quit(const FString& Why) { Steps.Reset(); S = nullptr; JobName.Reset(); Objective.Reset(); Tip.Reset(); bMarker = false; Bar = Clock = -1.f; if (Ring) { Ring->Stop(); Ring = nullptr; } if (!Why.IsEmpty()) Tell(Why); for (auto& C : Cars) if (IsValid(C.Value)) C.Value->bKeep = false; for (auto& P : Folk) if (IsValid(P.Value)) P.Value->bKeep = false; Cars.Reset(); Folk.Reset(); Goods.Reset(); Mate = nullptr; }
+void ADHStory::Quit(const FString& Why) { if (ADHKeep* Kp = ADHKeep::Get(this)) Kp->TaleStop(); if (ADHBank* Bk = ADHBank::Get(this)) if (Bk->bOn) Bk->Stop(); Sheet = FDHSheet(); Steps.Reset(); S = nullptr; JobName.Reset(); Objective.Reset(); Tip.Reset(); bMarker = false; Bar = Clock = -1.f; if (Ring) { Ring->Stop(); Ring = nullptr; } if (!Why.IsEmpty()) Tell(Why); for (auto& C : Cars) if (IsValid(C.Value)) C.Value->bKeep = false; for (auto& P : Folk) if (IsValid(P.Value)) P.Value->bKeep = false; Cars.Reset(); Folk.Reset(); Goods.Reset(); Mate = nullptr; }
 /** After the last step. */
 void ADHStory::Finish()
 {
-	UDHState* Q = UDHState::Get(this); if (Night <= 0) { const FString W = JobName; if (Reward) Paid(Reward, W); if (bAuto) FPlatformMisc::RequestExit(false); if (Q) Q->Stir(W); Reward = 0; UE_LOG(LogTemp, Display, TEXT("STORY job %s done"), *W); Quit(TEXT("")); return; }
+	UDHState* Q = UDHState::Get(this); if (Night <= 0) { const FString W = JobName; if (ADHKeep* Kp = ADHKeep::Get(this)) { bool bLie = false; const float B = Kp->Boost(W, bLie); if (B != 1.f) { Reward = FMath::RoundToInt(Reward * B / 10.f) * 10; Tell(bLie ? TEXT("The tip was a lie. That cost you") : TEXT("The tip was good. That paid better")); } } if (Reward) Paid(Reward, W); if (bAuto) FPlatformMisc::RequestExit(false); if (Q) Q->Stir(W); Reward = 0; UE_LOG(LogTemp, Display, TEXT("STORY job %s done"), *W); Quit(TEXT("")); return; }
 	const FDHJson L = Obj(Book, TEXT("list")); OverText = Str(L, TEXT("over")); Reward = 0; if (Q && Night >= Q->Reached) { Reward = Num(L, TEXT("pay")); Q->Reached = Night + 1; Q->Earn(Reward); } if (Q) { Q->Checkpoint = 0; Q->Keep(); } UE_LOG(LogTemp, Display, TEXT("STORY night %d done, pay %d"), Night, Reward); Phase = Over; PhaseFor = 0.f; S = nullptr; Steps.Reset(); bMarker = false;
 }
 bool ADHStory::Arrived(ADHCar* C, const FVector& At, float R) const { if (!C) return false; const FVector P = C->GetActorLocation() * .01, Q = At * .01; if (FMath::Abs(Q.X) < 1. && FMath::Abs(Q.Y - 2.) < 1.) return FMath::Abs(P.X) < 4. && FMath::Abs(P.Y - 2.) < 5.; return FVector::Dist2D(P, Q) < R; }
@@ -151,6 +155,8 @@ bool ADHStory::Loaded(const FString& W, bool bBody) const
 void ADHStory::Work(float Dt)
 {
 	ADHCity* City = ADHCity::Get(this); ADHNick* N = City->Nick(); const FVector Me = N->Where(); const FString K = Doing(); ADHCar* C = CarOf(Str(S, TEXT("car"))); ADHCar* My = N->Car; UDHTow* G = City->Truck ? City->Truck->Gear.Get() : nullptr; const FVector At = Spot(S); const double Far = Gap(Me, At); bMarker = false; auto Mark = [&](const FVector& P) { bMarker = true; Marker = P; };
+	if (K == TEXT("shake")) { if (ADHKeep* Kp = ADHKeep::Get(this)) { if (ADHPerson* W = Man(Str(S, TEXT("who")))) { Kp->Tale(W, Str(S, TEXT("line"))); Kp->TaleWork(Dt); } } return; }
+	if (K == TEXT("bank")) { if (ADHBank* Bk = ADHBank::Get(this)) { if (!Bk->bOn) Bk->Start(Str(S, TEXT("part"))); else Bk->Work(Dt); } return; }
 	if (Clock > 0.f) { Clock -= Dt; if (Clock <= 0.f) { const FString L = Str(S, TEXT("late")); Lose(L.IsEmpty() ? FString(TEXT("TOO LATE")) : L); return; } }
 	if (C && K != TEXT("ram") && K != TEXT("enter") && K != TEXT("race") && (C->Hp <= 0.f || C->GetActorLocation().Z < -600.)) { Lose(TEXT("THE CAR IS SCRAP")); return; } if (S->HasField(TEXT("min_hp")) && C && C->Hp < Num(S, TEXT("min_hp"))) { Lose(TEXT("TOO MANY DENTS")); return; }
 	for (const FString& X : Names(S, TEXT("safe"))) if (ADHPerson* P = Man(X)) if (P->Mood == ADHPerson::Down) { Lose(X.ToUpper() + TEXT(" IS DOWN")); return; }
@@ -244,10 +250,13 @@ void ADHStory::Events(float Dt)
 }
 void ADHStory::Offered(const FString& Text, const FVector& At, float R, float Hold, TFunction<void()> Do) { ADHNick* N = ADHCity::Get(this)->Nick(); const double D = FVector::Dist(N->Where(), At) * .01; if (R < 50.f && (D > R + .9 || N->Car)) return; Extra.Add({ Text, Hold, -5. + D * .1, Do }); }
 void ADHStory::Offers(TArray<FDHOffer>& Out) { Out.Append(Extra); }
+void ADHStory::Ask(const FDHSheet& Q) { Sheet = Q; AskIn = .3f; if (!bAuto) if (UDHGarage* G = UDHGarage::Get(this)) G->Page = TEXT("ask"); }
 
 void ADHStory::Tick(float Dt)
 {
 	Super::Tick(Dt); ADHCity* City = ADHCity::Get(this); ADHTown* Town = ADHTown::Get(this); if (!City || !City->Nick() || !Town || !Town->Ready()) return; UDHState* Q = UDHState::Get(this); NoteFor -= Dt; if (Phase == Off) { if (Q && Q->Start >= 0) Begin(Q->Start, Q->Checkpoint); return; }
+	if (!JobAsk.IsEmpty() && ADHBank::Get(this)) { const FString J = JobAsk; JobAsk.Reset(); Job(J); }
+	if (bAuto && Sheet.Rows.Num() && (AskIn -= Dt) <= 0.f) { int32 I = Sheet.Pick; if (I < 0) I = Sheet.Rows.IndexOfByPredicate([](const FDHSheet::FRow& R) { return R.bOn && R.Do; }); const FDHSheet Q2 = Sheet; Sheet = FDHSheet(); if (Q2.Rows.IsValidIndex(I) && Q2.Rows[I].Do) Q2.Rows[I].Do(); }
 	Speak(Dt); PhaseFor -= Dt; Extra.Reset(); if (Phase == Card) { if (PhaseFor <= 0.f) Phase = Play; return; } if (Phase == Ending) { if (!Lines.Num() && LineFor <= 0.f) Finish(); return; } if (Phase == Failed || Phase == Over) { if (bAuto && ++AutoAt > 0) FPlatformMisc::RequestExit(false); return; }
 	if (!S) return; In += Dt; const FVector P = City->Nick()->Where(); Gone += float(FMath::Min(bAuto ? 400. : 60., Gap(P, WasAt))); WasAt = P; if (City->Nick()->Hp <= 0.f) return; const FDHJson Was = S; Events(Dt); if (S != Was || !S || Phase != Play) return; Work(Dt); if (bAuto && S && Phase == Play) Auto(Dt);
 }
@@ -257,6 +266,8 @@ void ADHStory::Auto(float Dt)
 {
 	AutoWait += Dt; ADHCity* City = ADHCity::Get(this); ADHNick* N = City->Nick(); City->Heat = 0.f; City->Wanted = 0; City->bSeen = false; N->Hp = 100.f; if (In > 90.) { UE_LOG(LogTemp, Error, TEXT("STORY STUCK night %d step %d %s %s"), Night, Index, *Doing(), *Objective); In = 0.; Next(); return; } if (AutoWait < .5f) return; AutoWait = 0.f; AutoAt++; const FString K = Doing(); ADHCar* C = CarOf(Str(S, TEXT("car"))); UDHTow* G = City->Truck ? City->Truck->Gear.Get() : nullptr;
 	auto Go = [&](const FVector& To) { const FVector P(To.X, To.Y, 0.); if (N->Car) { ADHCar* V = N->Car; V->Hull->SetPhysicsLinearVelocity(FVector(0)); V->Speed = 0.f; V->Place(P + FVector(0, 0, 5.), V->GetActorForwardVector()); } else N->Put(FVector(To.X, To.Y, FMath::Max(To.Z, 0.) + 105.), 0.f); }; auto Drive = [&](ADHCar* V) { if (V && N->Car != V) { if (N->Car) N->GetOut(true); N->GetIn(V); } }; auto Take = [&] { for (const FDHOffer& O : Extra) { const FDHOffer X = O; X.Do(); return true; } return false; };
+	if (K == TEXT("bank")) { if (ADHBank* Bk = ADHBank::Get(this)) Bk->Robot(); return; }
+	if (K == TEXT("shake")) { if (ADHKeep* Kp = ADHKeep::Get(this)) Kp->TaleGo(); return; }
 	const FVector At = Spot(S); if (AutoAt == 1) { Gone += 350.f; return; } if (AutoAt == 2) { Gone += 400.f; return; }
 	if (K == TEXT("call")) { if (N->Car) N->GetOut(true); N->Put(FVector(560., -2980., 105.), 0.f); if (AutoAt > 3) Take(); }
 	else if (K == TEXT("goto")) { const FString Nd = Str(S, TEXT("need")); if (Nd == TEXT("any") && !N->Car) Drive(C ? C : City->Truck.Get()); else if (!Nd.IsEmpty() && Nd != TEXT("any")) Drive(CarOf(Nd)); else if (C) Drive(C); ADHCar* A = CarOf(Str(S, TEXT("car_at"))); Go(A ? A->GetActorLocation() + FVector(0, 600., 0) : At); }

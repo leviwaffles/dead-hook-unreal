@@ -21,6 +21,8 @@ public:
 	FString Hint, Hint2; float HoldPart = 0.f;
 	float Hp = 100.f, LastHurt = 0.f, Shake = 0.f; UPROPERTY() TObjectPtr<ADHCar> LastCar; UPROPERTY() TObjectPtr<ADHThing> Thing; UPROPERTY() TObjectPtr<ADHPerson> Body; bool bMenu = false, bAiming = false;
 	void Hurt(float Much, const FVector& Way); void Face(float Y, float P) { Yaw = Y; Pitch = P; } void Put(const FVector& At, float TurnTo); float GetVelocityNow() const; bool Carrying() const { return Thing || Body; } void DropIt(float Throw = 0.f); void Punch(int32 What); void Shoot(); void Offers(TArray<struct FDHOffer>& E, TArray<struct FDHOffer>& F); FDHMoves& Moving() { return Moves; } FVector Looking() const;
+	/** Moves him from place to place, through the air if need be: ropes, ladders. */
+	void Along(const TArray<FVector>& P); bool Busy() const { return Way.Num() > 0; } /** In somebody else's uniform. */ void Dress(bool bPolice); bool bBlue = false;
 	/** Where he is, in the car or out of it. */
 	FVector Where() const;
 private:

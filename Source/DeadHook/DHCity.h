@@ -6,7 +6,7 @@ class ADHCar; class ADHPerson; class ADHNick; class UAudioComponent; class USoun
 /** One driver who isn't the player. Places are in metres on the ground: X east, Y south. */
 struct FDHDriver
 {
-	TWeakObjectPtr<ADHCar> Car; FVector2D H = FVector2D(1, 0), Turn = FVector2D(0), Planned = FVector2D(1e9, 0); TArray<FVector2D> Path; double Cruise = 9.; float Stuck = 0.f, Panic = 0.f, Honk = 0.f, Back = 0.f, Bail = 0.f, Lost = 0.f; bool bUnit = false, bHunter = false, bKeep = false, bLoop = false, bRush = false, bArrived = false; TArray<FVector2D> Route;
+	TWeakObjectPtr<ADHCar> Car; FVector2D H = FVector2D(1, 0), Turn = FVector2D(0), Planned = FVector2D(1e9, 0); TArray<FVector2D> Path; double Cruise = 9.; float Halt = 0.f, Stuck = 0.f, Panic = 0.f, Honk = 0.f, Back = 0.f, Bail = 0.f, Lost = 0.f; bool bUnit = false, bHunter = false, bKeep = false, bLoop = false, bRush = false, bArrived = false; TArray<FVector2D> Route;
 };
 
 /** Everything alive on the streets: the lights, traffic, people, the police, and what Nick has earned. */

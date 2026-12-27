@@ -22,7 +22,7 @@ ADHPerson* ADHPerson::Make(const UObject* On, const FVector& At, float Yaw, int3
 {
 	FActorSpawnParameters S; S.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; ADHPerson* P = On->GetWorld()->SpawnActor<ADHPerson>(At + FVector(0, 0, 95.), FRotator(0., Yaw, 0.), S); P->Setup(Look, bLaw); P->bKeep = true; P->Mood = Wait; if (ADHCity* C = ADHCity::Get(On)) C->People.Add(P); return P;
 }
-void ADHPerson::Setup(int32 L, bool bLaw) { Throat = L % 4; bCop = bLaw; const TCHAR* N = bLaw ? TEXT("Police_Male_03") : ::Who[L % UE_ARRAY_COUNT(::Who)]; bWoman = FCString::Strstr(N, TEXT("Female")) != nullptr; Moves.Load(GetMesh(), N, bWoman); }
+void ADHPerson::Setup(int32 L, bool bLaw) { Skin = L; Throat = L % 4; bCop = bLaw; const TCHAR* N = bLaw ? TEXT("Police_Male_03") : ::Who[L % UE_ARRAY_COUNT(::Who)]; bWoman = FCString::Strstr(N, TEXT("Female")) != nullptr; Moves.Load(GetMesh(), N, bWoman); }
 FVector2D ADHPerson::Corner(const FIntVector& K) { return FVector2D(K.X * 132. + (K.Z & 1 ? 57.8 : -57.8), K.Y * 80. + (K.Z & 2 ? 31.9 : -31.9)); }
 
 void ADHPerson::SitIn(ADHCar* C, int32 Where)

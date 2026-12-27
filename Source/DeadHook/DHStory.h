@@ -7,13 +7,17 @@ using FDHJson = TSharedPtr<FJsonObject>;
 /** Something a key would do right now. The lowest rank wins; with a hold the key has to stay down that long. */
 struct FDHOffer { FString Text; float Hold = 0.f; double Rank = 0.; TFunction<void()> Do; };
 struct FDHLine { FString Who, Text; };
+/** A page with a question on it: what the planning wall, a guard or a clerk wants to know. */
+struct FDHSheet { struct FRow { FString Left, Right, Under; bool bOn = true; TFunction<void()> Do; }; FString Title, Foot; TArray<FRow> Rows; TFunction<void()> Cancel; /** Which one the robot takes. */ int32 Pick = -1; /** Somebody stands there and waits: the world goes on. */ bool bTalk = false; };
 
 /** Runs the nights of the story, the crimes and the jobs of Free Roam: one list of steps at a time, all from the book. */
 UCLASS()
 class ADHStory : public AActor
 {
 	GENERATED_BODY()
+	friend class ADHBank; friend class ADHKeep; friend class UDHNet;
 public:
+	FDHSheet Sheet; void Ask(const FDHSheet& Q); bool bHouse = false; float AskIn = 0.f; FString JobAsk;
 	ADHStory(); static ADHStory* Get(const UObject* On); virtual void Tick(float Dt) override;
 	enum EPhase { Off, Card, Play, Ending, Over, Failed };
 	/** Night 0 is Free Roam. */

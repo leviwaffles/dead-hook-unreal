@@ -1,0 +1,297 @@
+{
+ "radio": {
+  "Dooley": "Sergeant Dooley wants everybody's paperwork by six.",
+  "Marchetti": "Sergeant Marchetti says no more meal breaks at the Blue Comet.",
+  "Brannigan": "Sergeant Brannigan is on tonight. Shine something.",
+  "Okafor": "All units, Sergeant Okafor would like his chair back.",
+  "Lundy": "Sergeant Lundy has the desk. He has a cold. Be nice.",
+  "Pastore": "Sergeant Pastore has the watch, and an opinion about your boots.",
+  "Lantern": "The word tonight is Lantern. Somebody write that down.",
+  "Maple": "The word tonight is Maple. Like the tree.",
+  "Harbor": "The word tonight is Harbor. Don't say it on an open line. I just did.",
+  "Pigeon": "The word tonight is Pigeon. I don't pick them.",
+  "Gravel": "The word tonight is Gravel. As in what's in my coffee.",
+  "Thursday": "The word tonight is Thursday. Yes, on a Tuesday."
+ },
+ "cop": {
+  "wave": [
+   "Evening.",
+   "Quiet night.",
+   "Go on through.",
+   "Stay dry."
+  ],
+  "sergeant": [
+   "Who's your sergeant tonight?",
+   "Haven't seen you before. Who are you under?"
+  ],
+  "code": [
+   "What's the word tonight?",
+   "Give me the word, would you? It's been that kind of week."
+  ],
+  "right": [
+   "All right. Had to ask.",
+   "Fine. You look tired. We all do.",
+   "Good. Get some sleep."
+  ],
+  "wrong": [
+   "Huh. Is it?",
+   "That's not what I heard.",
+   "Say that again?"
+  ],
+  "hat": [
+   "Where's your uniform?",
+   "Plain clothes? In that car?"
+  ],
+  "blow": [
+   "That's not one of ours!",
+   "Hey! Whose badge is that?",
+   "He's no cop! Stop him!"
+  ]
+ },
+ "move": [
+  "Move along, folks.",
+  "Nothing to see. Go home.",
+  "All right, break it up."
+ ],
+ "walk": {
+  "greet": [
+   "Officer.",
+   "Evening, officer.",
+   "I didn't do it.",
+   "Is it about the noise?"
+  ],
+  "answer": [
+   "There's a man sells radios out of a van. You didn't hear it here.",
+   "Nobody's seen anything. Nobody ever has.",
+   "You people were here Tuesday. Same questions.",
+   "Third floor. It's always the third floor.",
+   "It was a tow truck, officer. It's always a tow truck.",
+   "I work nights. I see the inside of a copy room."
+  ],
+  "spot": [
+   "You want to look over there. That's all I'm saying.",
+   "They think nobody's looking. I'm always looking."
+  ],
+  "again": [
+   "I told you everything already.",
+   "That's all I've got, officer."
+  ],
+  "leave": [
+   "All right, all right. We're going.",
+   "Free country. Fine."
+  ]
+ },
+ "stops": {
+  "late": {
+   "w": false,
+   "run": 0.0,
+   "pay": 60,
+   "find": 1.0,
+   "say": "I'm late for work. I'm always late for work. Is that illegal?",
+   "papers": "It's a good photo. I had sleep then.",
+   "fact": "Everything is in order. The birthday is today",
+   "trunk": "That's my lunch. And yesterday's lunch.",
+   "in": "Two lunches",
+   "bribe": "Sixty. It's my tie money. I don't need a tie.",
+   "go": "Thank you. I'll still be late.",
+   "cuff": "Can you call my boss? He won't believe me."
+  },
+  "sleepy": {
+   "w": false,
+   "run": 0.0,
+   "pay": 40,
+   "find": 1.0,
+   "say": "I wasn't asleep. I was resting one eye.",
+   "papers": "Glove box. Under the pillow.",
+   "fact": "The license is real. The pillow has his name on it",
+   "trunk": "Blankets. It's a hobby.",
+   "in": "Four blankets and an alarm clock",
+   "bribe": "Take forty. Take the pillow, if you want.",
+   "go": "I'll drive with both.",
+   "cuff": "Is there a bed? Is it a long drive?"
+  },
+  "turkeys": {
+   "w": false,
+   "run": 0.0,
+   "pay": 90,
+   "find": 1.7,
+   "say": "Before you ask, they were already dead.",
+   "papers": "I'm in poultry. It says so on the card.",
+   "fact": "A union card, twenty years expired",
+   "trunk": "Turkeys. Eleven. It was twelve.",
+   "in": "Eleven frozen turkeys with somebody else's stamp on them",
+   "bribe": "Ninety, and a turkey. Two turkeys.",
+   "go": "Happy whatever's next.",
+   "cuff": "They'll thaw. You know that, right? They'll thaw."
+  },
+  "student": {
+   "w": true,
+   "run": 0.05,
+   "pay": 25,
+   "find": 1.0,
+   "say": "Is this real? Are you a real one? I've never been stopped.",
+   "papers": "This is so exciting. Here. And my library card.",
+   "fact": "She is nineteen, and owes the library four dollars",
+   "trunk": "It's laundry. I'm going to my mother's.",
+   "in": "A great deal of laundry",
+   "bribe": "I have twenty-five and a bus pass.",
+   "go": "Can I tell people about this?",
+   "cuff": "Behind the back? Like in the movies? Okay!"
+  },
+  "lawyer": {
+   "w": true,
+   "run": 0.0,
+   "pay": 0,
+   "find": 1.0,
+   "say": "I'll need your name, your number and the time. It's 9:14.",
+   "papers": "Hold it by the edges.",
+   "fact": "She is an attorney. It says so four times",
+   "trunk": "On what grounds? No, go ahead. Say it slowly.",
+   "in": "Case files. One has a police sergeant's name on it",
+   "bribe": "Did you just ask me that? Say it again, toward the tape recorder.",
+   "go": "I'll be writing a letter.",
+   "cuff": "Wonderful. This will pay for the boat."
+  },
+  "radios": {
+   "w": false,
+   "run": 0.45,
+   "pay": 170,
+   "find": 1.9,
+   "say": "They're all mine. What? I didn't say anything.",
+   "papers": "My cousin has the papers. My other cousin has the car.",
+   "fact": "The registration is for a boat",
+   "trunk": "It's radios. I like radios.",
+   "in": "Thirty car radios, some still playing",
+   "bribe": "A hundred and seventy. And pick a station.",
+   "go": "You're a gentleman. You want a radio?",
+   "cuff": "Turn them off at least. They'll run down."
+  },
+  "signal": {
+   "w": false,
+   "run": 0.0,
+   "pay": 20,
+   "find": 1.0,
+   "say": "I've been driving since before there were lights.",
+   "papers": "That's a ration card. Keep looking.",
+   "fact": "The license is older than the car",
+   "trunk": "There's a spare in there from 1961. It's still good.",
+   "in": "A spare tire, whitewall",
+   "bribe": "Here's twenty, son. Buy yourself a coat.",
+   "go": "I'll signal. Which side is it on?",
+   "cuff": "My back doesn't go that way. All right. It does."
+  },
+  "cousin": {
+   "w": false,
+   "run": 0.3,
+   "pay": 75,
+   "find": 1.0,
+   "say": "It's my cousin's car. He knows. He mostly knows.",
+   "papers": "That's my cousin. We look alike. Hold it further away.",
+   "fact": "The man in the photo has a mustache, and is a woman",
+   "trunk": "That's my cousin's stuff.",
+   "in": "Bowling trophies. None of them are his",
+   "bribe": "Seventy-five. It's my cousin's.",
+   "go": "I'll tell him you said hello.",
+   "cuff": "Could you call my cousin?"
+  },
+  "nurse": {
+   "w": true,
+   "run": 0.0,
+   "pay": 30,
+   "find": 1.0,
+   "say": "Nineteen hours. I've been up nineteen hours. Write whatever you want.",
+   "papers": "It's on the lanyard. It's always on the lanyard.",
+   "fact": "St. Agnes, night ward. The photo is asleep too",
+   "trunk": "Shoes. Comfortable shoes.",
+   "in": "Six pairs of the same shoes",
+   "bribe": "Thirty dollars. Really? All right. Everybody's got something.",
+   "go": "You should have that cough looked at.",
+   "cuff": "Fine. I'll finally sit down."
+  },
+  "folded": {
+   "w": false,
+   "run": 0.05,
+   "pay": 120,
+   "find": 1.4,
+   "say": "Officer! License, registration, and a little something for the weather.",
+   "papers": "It's right there. Between the fifties.",
+   "fact": "There may be a license in there as well",
+   "trunk": "Nothing you'd want your sergeant to see.",
+   "in": "Fireworks. For a funeral, he says",
+   "bribe": "There we go. Same time next month?",
+   "go": "And you didn't even count it. Class.",
+   "cuff": "You're supposed to take the money! That's how it goes!"
+  },
+  "wheels": {
+   "w": false,
+   "run": 1.0,
+   "pay": 210,
+   "find": 1.5,
+   "say": "Okay. Okay! That's as fast as it goes.",
+   "papers": "I don't have any. That's why I was driving like that.",
+   "fact": "No papers, no shoes",
+   "trunk": "Don't open that. All right, it's open.",
+   "in": "A cash register, with the drawer still in it",
+   "bribe": "Two hundred and ten. It's not even mine.",
+   "go": "Really? After all that?",
+   "cuff": "I had you at the second light. Admit it."
+  },
+  "shirts": {
+   "w": true,
+   "run": 0.0,
+   "pay": 85,
+   "find": 1.3,
+   "say": "They're my husband's shirts. They're going in the river.",
+   "papers": "Married name. For now.",
+   "fact": "She has crossed out the last name with a pen",
+   "trunk": "And his golf clubs. The river's deep.",
+   "in": "Nineteen shirts and a set of golf clubs, bent",
+   "bribe": "Take eighty-five. It's his.",
+   "go": "If a man calls about golf clubs, you never saw me.",
+   "cuff": "He'll come and get me. That's the worst part."
+  },
+  "tickets": {
+   "w": true,
+   "run": 0.15,
+   "pay": 55,
+   "find": 1.0,
+   "say": "Is this about the tickets? Which ones?",
+   "papers": "I keep them all. It's a collection.",
+   "fact": "Forty-one parking tickets, sorted by color",
+   "trunk": "Those are the ones from last year.",
+   "in": "A boot, the kind that goes on a wheel. She took it with her",
+   "bribe": "Fifty-five. Is that more or less than a ticket?",
+   "go": "Do I get one? For the set?",
+   "cuff": "Who's going to move the car? It's street cleaning at eight."
+  },
+  "costa": {
+   "w": false,
+   "run": 0.1,
+   "pay": 260,
+   "find": 1.4,
+   "say": "You know whose car this is? Think about it. I'll wait.",
+   "papers": "It says Costa on it. That's all it needs to say.",
+   "fact": "A business card. There is only a name on it",
+   "trunk": "Go ahead. Then forget how to count.",
+   "in": "Shoe boxes. They don't rattle",
+   "bribe": "We already pay you people. Fine. Two-sixty.",
+   "go": "Smart. What was your name?",
+   "cuff": "You're new. You must be so new."
+  },
+  "offduty": {
+   "w": false,
+   "run": 0.0,
+   "pay": 0,
+   "find": 1.0,
+   "off": true,
+   "say": "Easy. I'm on the job. The Seventh. Who are you under?",
+   "papers": "That's a shield, pal. You've got one just like it. Don't you?",
+   "fact": "It is a real one. It is heavier than yours",
+   "trunk": "It's a vest and a bowling ball. Help yourself.",
+   "in": "A vest, a bowling ball, and a real radio",
+   "bribe": "You want money? From me? Say that again.",
+   "go": "You're all right. Fix your collar.",
+   "cuff": "You're cuffing me? Oh, this is going to be a good story."
+  }
+ }
+}
