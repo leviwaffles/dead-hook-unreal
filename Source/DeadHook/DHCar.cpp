@@ -67,7 +67,7 @@ void ADHCar::Lamps(float BrakeNow)
 
 void ADHCar::Place(FVector Ground, FVector Forward)
 {
-	Show(); Forward.Z = 0.; SetActorLocationAndRotation(Ground + FVector(0, 0, HullZ()), Forward.ToOrientationQuat(), false, nullptr, ETeleportType::TeleportPhysics);
+	Show(); Forward.Z = 0.; SetActorLocationAndRotation(Ground + FVector(0, 0, HullZ()), Forward.ToOrientationQuat(), false, nullptr, ETeleportType::TeleportPhysics); if (Hull && Hull->IsSimulatingPhysics()) { Hull->SetPhysicsLinearVelocity(FVector::ZeroVector); Hull->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector); } LastV = FVector::ZeroVector; Speed = 0.f;
 }
 
 void ADHCar::BeginPlay()
