@@ -46,5 +46,6 @@ void UDHState::Apply()
 {
 	auto Set = [](const TCHAR* N, float V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(N)) C->Set(V, ECVF_SetByGameSetting); }; const int32 Q = Quality;
 	if (UGameUserSettings* G = GEngine ? GEngine->GetGameUserSettings() : nullptr) { Scalability::FQualityLevels L; L.SetFromSingleQualityLevel(Q == 0 ? 1 : Q == 1 ? 2 : 3); L.ResolutionQuality = Q == 0 ? 50.f : Q == 1 ? 62.f : 75.f; L.ViewDistanceQuality = 3; L.TextureQuality = Q + 1; Scalability::SetQualityLevels(L); }
+	Set(TEXT("r.Streaming.LimitPoolSizeToVRAM"), 1.f); Set(TEXT("r.Streaming.PoolSize"), Q == 0 ? 500.f : Q == 1 ? 800.f : 1200.f); // a card that is asked for more than it has hangs
 	Set(TEXT("r.Lumen.Reflections.Allow"), 1.f); Set(TEXT("r.VolumetricFog"), Q > 0 ? 1.f : 0.f); Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), Q == 2 ? 0.f : Q == 1 ? 1.f : 2.f); Set(TEXT("r.Lumen.DiffuseIndirect.Allow"), Q > 0 ? 1.f : 0.f); if (GEngine) if (FAudioDevice* A = GEngine->GetMainAudioDeviceRaw()) A->SetTransientPrimaryVolume(Volume);
 }
