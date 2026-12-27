@@ -196,10 +196,10 @@ void ADHStory::Work(float Dt)
 	{
 		if (!C) { if (K == TEXT("plates") && Str(S, TEXT("car")) == TEXT("any")) C = N->LastCar; if (!C) return; } if (PlateFrom.IsEmpty())
 		{
-			if (Yes(S, TEXT("any"))) { double B = 1e9; for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (*It != C && !It->Sitter && *It != City->Truck && !It->bKeep) { const double Q = Gap(It->GetActorLocation(), Me); if (Q < B) { B = Q; Marker = It->GetActorLocation(); bMarker = true; } } for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (*It != C && !It->Sitter) { ADHCar* V = *It; Offered(TEXT("Take the plates"), V->Trunk(), 1.7f, 1.6f, [this, V] { PlateFrom = V->Kind; Tell(TEXT("Now fit them to the back of the car")); }); } }
+			if (Yes(S, TEXT("any"))) { double B = 1e9; for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (*It != C && !It->Sitter && *It != City->Truck && !It->bKeep) { const double Q = Gap(It->GetActorLocation(), Me); if (Q < B) { B = Q; Marker = It->Trunk(); bMarker = true; } } for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (*It != C && !It->Sitter) { ADHCar* V = *It; Offered(TEXT("Take the plates"), V->Trunk(), 2.2f, 1.6f, [this, V] { PlateFrom = V->Kind; Tell(TEXT("Now fit them to the back of the car")); }); } }
 			else if (ADHCar* V = CarOf(Str(S, TEXT("from")))) { Mark(V->Trunk()); Offered(TEXT("Take the plates"), V->Trunk(), 1.8f, 1.6f, [this, V] { PlateFrom = V->Kind; Tell(TEXT("Now fit them to the other car")); }); }
 		}
-		else { Mark(C->Trunk()); Offered(TEXT("Fit the plates"), C->Trunk(), 1.8f, 1.6f, [this, C] { C->bHot = false; Next(); }); }
+		else { Mark(C->Trunk()); Offered(TEXT("Fit the plates"), C->Trunk(), 2.2f, 1.6f, [this, C] { C->bHot = false; Next(); }); }
 	}
 	else if (K == TEXT("search")) { const FString Right = Str(S, TEXT("right")); for (const FString& X : Names(S, TEXT("cars"))) if (!Smashed.Contains(X)) if (ADHCar* V = CarOf(X)) { if (!bMarker) Mark(V->Trunk()); Offered(TEXT("Open the trunk"), V->Trunk(), 1.8f, 1.2f, [this, X, Right] { Smashed.Add(X); if (ADHCity* Q = ADHCity::Get(this)) Q->Sound(TEXT("door_open"), Q->Nick()->Where(), .8f); if (X == Right) { Next(); return; } const FArr* W = List(S, TEXT("wrong")); if (W && W->Num()) { const FArr* L; const auto& Q = (*W)[FMath::Min(Smashed.Num() - 1, W->Num() - 1)]; if (Q->TryGetArray(L)) { const FArr* L2; if (L->Num() == 2 && !(*L)[0]->TryGetArray(L2)) Say((*L)[0]->AsString(), (*L)[1]->AsString()); } } }); } }
 	else if (K == TEXT("escort"))
