@@ -6,7 +6,7 @@ class ADHCar; class ADHPerson; class ADHNick; class UAudioComponent; class USoun
 /** One driver who isn't the player. Places are in metres on the ground: X east, Y south. */
 struct FDHDriver
 {
-	TWeakObjectPtr<ADHCar> Car; FVector2D H = FVector2D(1, 0), Turn = FVector2D(0), Planned = FVector2D(1e9, 0); TArray<FVector2D> Path; double Cruise = 9.; float Stuck = 0.f, Panic = 0.f, Honk = 0.f, Back = 0.f, Bail = 0.f, Lost = 0.f; bool bUnit = false;
+	TWeakObjectPtr<ADHCar> Car; FVector2D H = FVector2D(1, 0), Turn = FVector2D(0), Planned = FVector2D(1e9, 0); TArray<FVector2D> Path; double Cruise = 9.; float Stuck = 0.f, Panic = 0.f, Honk = 0.f, Back = 0.f, Bail = 0.f, Lost = 0.f; bool bUnit = false, bHunter = false, bKeep = false, bLoop = false, bRush = false, bArrived = false; TArray<FVector2D> Route;
 };
 
 /** Everything alive on the streets: the lights, traffic, people, the police, and what Nick has earned. */
@@ -26,12 +26,12 @@ public:
 	void Crime(float Much, const FVector& Where, const FString& Say); void Struck(ADHPerson* P, ADHCar* By, float Speed); void Crashed(ADHCar* C, float Hard); void Dropped(ADHCar* C); void Grabbing(float Dt); void Mount(ADHCar* C); void Took(ADHCar* C); void Tell(const FString& What, float Long = 4.f);
 	void Sound(const TCHAR* Name, const FVector& At, float Loud, float Pitch = 1.f); UAudioComponent* Loop(const TCHAR* Name, USceneComponent* On, float Far);
 	bool Sees(const FVector& From, double Reach) const;
-	float Heat = 0.f, Caught = 0.f, Fade = 0.f; int32 Night = 0, Wanted = 0, Money = 0, Delivered = 0; bool bSeen = false; FVector LastSeen = FVector(0); FString Message; float MessageFor = 0.f;
+	float Heat = 0.f, Caught = 0.f, Fade = 0.f; int32 Night = 0, Wanted = 0, Delivered = 0; int32 Cash() const; bool bHospital = false; bool bSeen = false; FVector LastSeen = FVector(0); FString Message; float MessageFor = 0.f;
 	TArray<FDHDriver> Drivers; UPROPERTY() TArray<TObjectPtr<ADHPerson>> People; UPROPERTY() TObjectPtr<ADHCar> Truck;
-	static const FVector2D Yard;
+	static const FVector2D Yard; static const double CX, CZ; static FVector2D Crossing(int32 A, int32 B); bool AddDriver(bool bLaw, double Near, double Far); bool bDry = false; float Bolt = 0.f; void Busted(bool bHospital = false);
 private:
 	void Drive(FDHDriver& D, float Dt); void Plan(FDHDriver& D, const FVector2D& C, const FVector2D* Goal); void Turn(FDHDriver& D, const FVector2D& C); FVector2D Lane(const FVector2D& P, const FVector2D& H) const; bool Inside(const FVector2D& P) const; FVector2D Cross(const FVector2D& P, const FVector2D& H) const;
-	bool Hidden(const FVector& P, double Near) const; bool AddDriver(bool bLaw, double Near, double Far); void AddPerson(double Near, double Far); void Law(float Dt); void Busted(); void Parked(bool bAll); FIntPoint ParkCell = FIntPoint(9999, 9999); TArray<TPair<FTransform, uint32>> Spots; TMap<uint32, TWeakObjectPtr<ADHCar>> Stand; TSet<uint32> Gone; int32 ParkAt = 0; void Remove(ADHCar* C); USoundWave* Wave(const TCHAR* Name);
+	bool Hidden(const FVector& P, double Near) const; void AddPerson(double Near, double Far); void Law(float Dt); void Parked(bool bAll); FIntPoint ParkCell = FIntPoint(9999, 9999); TArray<TPair<FTransform, uint32>> Spots; TMap<uint32, TWeakObjectPtr<ADHCar>> Stand; TSet<uint32> Gone; int32 ParkAt = 0; void Remove(ADHCar* C); USoundWave* Wave(const TCHAR* Name);
 	double Clock = 0.; float Tidy = 0.f, Look = 0.f, Dispatch = 0.f, Unseen = 0.f; int32 Looks = 0, Cars = 10, Folk = 16;
 	UPROPERTY() TMap<FString, TObjectPtr<USoundWave>> Waves; UPROPERTY() TMap<int32, TObjectPtr<USoundAttenuation>> Falls; UPROPERTY() TArray<TObjectPtr<UAudioComponent>> Beds;
 };

@@ -111,6 +111,11 @@ int32 ADHTown::KindAt(FIntPoint C)
 	if (FMath::Abs(C.X) > Edge || FMath::Abs(C.Y) > Edge) { static const int32 K[] = { 0, 2, 3, 10, 11, 12, 1 }; return K[Mod(C.X * 3 + C.Y * 2, 7)]; }
 	return C == FIntPoint(5, 0) ? 13 : C == FIntPoint(3, 0) ? 14 : C == FIntPoint(-3, 3) ? 15 : Mod(C.X * 5 + C.Y * 3, 13);
 }
+const TArray<TArray<FVector>>& ADHTown::Climbs(FIntPoint C)
+{
+	const FString K = C == FIntPoint(0, 0) ? FString(TEXT("home")) : FString::Printf(TEXT("block%d"), KindAt(C)); if (TArray<TArray<FVector>>* W = Ways.Find(K)) return *W; TArray<TArray<FVector>>& R = Ways.Add(K); const TSharedPtr<FJsonObject>* P; const TSharedPtr<FJsonObject>* Q; const TArray<TSharedPtr<FJsonValue>>* A; if (!Book || !Book->TryGetObjectField(TEXT("places"), P) || !(*P)->TryGetObjectField(K, Q)) return R;
+	for (const TCHAR* F : { TEXT("climbs"), TEXT("escapes") }) if ((*Q)->TryGetArrayField(F, A)) for (const auto& V : *A) { const TArray<TSharedPtr<FJsonValue>>* W; if (!V->AsObject()->TryGetArrayField(TEXT("path"), W) || W->Num() < 2) continue; TArray<FVector>& L = R.AddDefaulted_GetRef(); for (const auto& X : *W) { const auto& C3 = X->AsObject()->GetArrayField(TEXT("v")); L.Add(FVector(C3[0]->AsNumber(), C3[2]->AsNumber(), C3[1]->AsNumber())); } } return R;
+}
 FTransform ADHTown::CellFrame(FIntPoint C) const { return FTransform(FRotator(0., Turned(C) ? 180. : 0., 0.), CellAt(C)); }
 UMaterialInterface* ADHTown::Lamp(int32 I) const { return Lamps.IsValidIndex(I) ? Lamps[I] : nullptr; }
 

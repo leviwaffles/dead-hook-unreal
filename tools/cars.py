@@ -1,6 +1,6 @@
 """Cars for the import: fix the glb names so every car keeps its own; also the rain mesh.  Writes .cache/import/cars/*.glb and cars.json"""
 import json, struct, numpy as np, os
-G = '../DeadHook/assets/cars/'; O = '.cache/import/cars/'; D = json.load(open(G + 'cars.json')); KINDS = ['tow', 'sedan', 'compact', 'wagon', 'van', 'coupe', 'luxury', 'pickup', 'hatch', 'interceptor', 'euro', 'suv', 'minivan']
+G = '../DeadHook/assets/cars/'; O = '.cache/import/cars/'; D = json.load(open(G + 'cars.json')); KINDS = list(D)
 def write(p, g, b):
     j = json.dumps(g).encode(); j += b' ' * (-len(j) % 4); b += b'\0' * (-len(b) % 4); open(p, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(b)) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(b), b'BIN\0') + b)
 for k in KINDS:

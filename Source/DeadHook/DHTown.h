@@ -59,12 +59,12 @@ public:
 	ADHPiece* Put(const FString& Name, const FTransform& At = FTransform::Identity, bool bNow = false); void Take(const FString& Name); ADHPiece* Standing(const FString& Name) const;
 	/** All that is near is there. */
 	bool Ready() const { return bReady; } bool Settled() const { return bSettled; } int32 Frames = 0; void Parks(FIntPoint C, TArray<FTransform>& Out) const; void Fill(const FVector& P, double Seconds); bool Loaded(const FVector& P) const;
-	void Power(bool bOn); bool bPower = true, bBelow = false; UMaterialInterface* Lamp(int32 I) const;
+	bool Fetch(FDHSet& S) { return Ask(S, false); } FTransform Frame(FIntPoint C) const { return CellFrame(C); } const TArray<TArray<FVector>>& Climbs(FIntPoint C); void Power(bool bOn); bool bPower = true, bBelow = false; UMaterialInterface* Lamp(int32 I) const;
 	UPROPERTY() TArray<TObjectPtr<ADHDoor>> Doors; UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Lamps; TArray<FString> LampNames; TArray<FDHDoorPlan> DoorPlans; TArray<FBox2D> Holes;
 	/** Everything else in the book: nights, prices, places. */
 	TSharedPtr<class FJsonObject> Book;
 private:
-	void Load(); bool Ask(FDHSet& S, bool bNow); void Lay(FIntPoint C); void Cover(FIntPoint C); FTransform CellFrame(FIntPoint C) const;
+	TMap<FString, TArray<TArray<FVector>>> Ways; void Load(); bool Ask(FDHSet& S, bool bNow); void Lay(FIntPoint C); void Cover(FIntPoint C); FTransform CellFrame(FIntPoint C) const;
 	TMap<FString, TSharedPtr<FDHSet>> Sets; UPROPERTY() TMap<FString, TObjectPtr<ADHPiece>> Fixed; UPROPERTY() TMap<FIntPoint, TObjectPtr<ADHPiece>> Blocks; UPROPERTY() TMap<FIntPoint, TObjectPtr<ADHPiece>> Tiles; UPROPERTY() TMap<FIntPoint, TObjectPtr<UDHBoxes>> Floors; UPROPERTY() TArray<TObjectPtr<ADHPiece>> Closures;
 	FIntPoint Here = FIntPoint(9999, 9999); bool bReady = false, bSettled = false; float Look = 0.f;
 };

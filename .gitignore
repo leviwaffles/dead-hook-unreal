@@ -7,3 +7,4 @@ DerivedDataCache/
 *.slnx
 .cache/
 build/
+Content/Voice/

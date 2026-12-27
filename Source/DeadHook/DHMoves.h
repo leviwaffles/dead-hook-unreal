@@ -3,13 +3,16 @@
 #include "DHMoves.generated.h"
 class UAnimSequence; class USkeletalMeshComponent;
 
-/** Stand, walk, run and sit, blended by how fast somebody goes. */
+/** Stand, walk, run and sit, blended by how fast somebody goes; one more movement on top when asked for; and what the arms do. */
 USTRUCT()
 struct FDHMoves
 {
 	GENERATED_BODY()
-	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> Anims;
-	float Weight[4] = { 1.f, 0.f, 0.f, 0.f }, At[4] = {};
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> Anims; UPROPERTY() TObjectPtr<UAnimSequence> Extra;
+	float Weight[5] = { 1.f, 0.f, 0.f, 0.f, 0.f }, At[5] = {}; FString Special, Was;
+	/** A blow lands half way through: 1 left hand, 2 right hand, 3 something swung, 4 both hands. */
+	int32 Blow = 0; float K = 0.f, Rate = 2.4f; bool bGuard = false, bAim = false, bCarry = false, bPhone = false; float Guard = 0.f, Hurt = 0.f, HurtSide = 0.f, Limp = 0.f, Up = 0.f;
 	void Load(USkeletalMeshComponent* Mesh, const FString& Who, bool bWoman);
-	void Step(USkeletalMeshComponent* Mesh, float Dt, float Speed, bool bSit);
+	/** True on the frame a blow lands. */
+	bool Step(USkeletalMeshComponent* Mesh, float Dt, float Speed, bool bSit); void Hit(int32 What, float Fast = 2.4f) { if (Blow == 0) { Blow = What; K = 0.f; Rate = Fast; } }
 };

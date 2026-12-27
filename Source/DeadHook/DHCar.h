@@ -59,8 +59,8 @@ public:
 	/** The gear on its back, for the tow truck. */
 	UPROPERTY() TObjectPtr<class UDHTow> Gear;
 	/** Whoever sits at the wheel and isn't the player. */
-	UPROPERTY() TObjectPtr<class ADHPerson> Sitter;
-	bool bPlayer = false, bHitched = false, bStolen = false, bSiren = false, bPaid = false; float Knock = 0.f;
+	UPROPERTY() TObjectPtr<class ADHPerson> Sitter; UPROPERTY() TArray<TObjectPtr<class ADHPerson>> Riders; float Hp = 100.f, Toughness = 1.f; FString Title, Plate, StoryId; bool bLocked = true, bKeep = false, bMine = false, bHot = false, bAlarm = false; float Alarm = 0.f; int32 Room() const { return Kind == TEXT("tow") ? 0 : Mass > 2100.f ? 12 : 5; } FVector Trunk() const { return OnGround(FVector(0., .7, Size.X * .5 + .35)); }
+	bool bAdrift = false; bool bPlayer = false, bHitched = false, bStolen = false, bSiren = false, bPaid = false; float Knock = 0.f;
 	/** A place in the car's old space, in the world. */
 	FVector OnGround(const FVector& P) const { return GetActorTransform().TransformPosition(Spot(P)); }
 	void SetGround(const FVector& G, const FQuat& Q); void SetHitched(bool bOn); void Roll(float Angle, bool bAll, bool bBack); void BeaconGlow(float G); void SetSitter(ADHPerson* P);

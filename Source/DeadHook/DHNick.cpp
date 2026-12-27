@@ -2,7 +2,14 @@
 #include "DHCar.h"
 #include "DHCity.h"
 #include "DHPerson.h"
+#include "DHState.h"
+#include "DHStory.h"
+#include "DHThing.h"
 #include "DHTow.h"
+#include "DHTown.h"
+#include "DHGarage.h"
+#include "DHUnder.h"
+#include "Dom/JsonObject.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -24,6 +31,7 @@ ADHNick::ADHNick()
 	Eye = CreateDefaultSubobject<UCameraComponent>(TEXT("Eye")); Eye->SetupAttachment(Arm); Eye->SetFieldOfView(74.f); GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -91.), FRotator(0., -90., 0.));
 }
 
+static bool Phaseless(const ADHStory* S) { return !S || S->Phase == ADHStory::Play || S->Phase == ADHStory::Off || S->Phase == ADHStory::Ending; }
 void ADHNick::BeginPlay()
 {
 	Super::BeginPlay(); Yaw = GetActorRotation().Yaw; FParse::Value(FCommandLine::Get(), TEXT("Act="), Script);
@@ -41,9 +49,9 @@ ADHCar* ADHNick::Nearest(float Within) const
 
 void ADHNick::GetIn(ADHCar* C)
 {
-	if (!C || Car) return;
+	if (!C || Car || Hp <= 0.f) return; if (Carrying()) DropIt(); Way.Reset(); LastCar = C;
 	ADHCity* City = ADHCity::Get(this); if (C->bHitched) return; if (City) City->Sound(TEXT("door_close"), C->GetActorLocation(), .7f);
-	if (ADHPerson* P = C->Sitter) { P->StepOut(-1.); if (City) { City->People.Add(P); C->bStolen = true; City->Took(C); } P->Scare(C->GetActorLocation(), 8.f); } else if (!C->bStolen && C->Kind != TEXT("tow")) { C->bStolen = true; if (City) City->Crime(.5f, C->GetActorLocation(), TEXT("Somebody saw you take it")); }
+	if (ADHPerson* P = C->Sitter) { P->StepOut(-1.); if (City) { City->People.Add(P); C->bStolen = true; City->Took(C); } P->Scare(C->GetActorLocation(), 8.f); } else if (!C->bStolen && !C->bMine && C->Kind != TEXT("tow")) { C->bStolen = true; if (City && C->bLocked) City->Sound(TEXT("glass"), C->GetActorLocation(), .7f); if (C->bAlarm) C->Alarm = 14.f; if (City) City->Crime(.5f, C->GetActorLocation(), TEXT("Somebody saw you take it")); }
 	Car = C; Car->bPlayer = true; Car->bDriven = true; Car->bLightsOn = true; Yaw = Car->GetActorRotation().Yaw; Pitch = -10.f; GetCharacterMovement()->DisableMovement(); SetActorEnableCollision(false); AttachToComponent(Car->Hull, FAttachmentTransformRules::KeepWorldTransform);
 	SetActorRelativeLocation(Car->Spot(Car->DriverAt) + FVector(0., 0., 91. - 48.)); SetActorRelativeRotation(FRotator::ZeroRotator); Arm->bDoCollisionTest = false;
 }
@@ -58,41 +66,87 @@ void ADHNick::GetOut(bool bForce)
 void ADHNick::Tick(float Dt)
 {
 	Super::Tick(Dt); Clock += Dt; ADHCity* City = ADHCity::Get(this); bool bTow = false; APlayerController* PC = Cast<APlayerController>(GetController()); if (!PC) return;
-	float F = 0.f, R = 0.f, Lx = 0.f, Ly = 0.f, Gas = 0.f, Stop = 0.f; bool bRun = false, bHand = false, bUse = false;
+	float F = 0.f, R = 0.f, Lx = 0.f, Ly = 0.f, Gas = 0.f, Stop = 0.f; bool bRun = false, bHand = false, bUse = false, bUseDown = false, bTowDown = false, bHitL = false, bHitR = false; bBlock = bAiming = false; UDHState* St = UDHState::Get(this); ADHStory* Story = ADHStory::Get(this);
 	auto On = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; auto Ax = [PC](const FKey& K) { const float V = PC->GetInputAnalogKeyState(K); return FMath::Abs(V) < .16f ? 0.f : V; };
-	if (Script.IsEmpty())
+	if (bMenu) {} else if (Script.IsEmpty())
 	{
 		F = float(On(EKeys::W) || On(EKeys::Up)) - float(On(EKeys::S) || On(EKeys::Down)); R = float(On(EKeys::D) || On(EKeys::Right)) - float(On(EKeys::A) || On(EKeys::Left)); Gas = FMath::Max(F, 0.f); Stop = FMath::Max(-F, 0.f);
 		F = FMath::Clamp(F + Ax(EKeys::Gamepad_LeftY), -1.f, 1.f); R = FMath::Clamp(R + Ax(EKeys::Gamepad_LeftX), -1.f, 1.f); Gas = FMath::Max(Gas, PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)); Stop = FMath::Max(Stop, PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis));
-		PC->GetInputMouseDelta(Lx, Ly); Lx = Lx * 1.6f + Ax(EKeys::Gamepad_RightX) * 170.f * Dt; Ly = Ly * 1.6f + Ax(EKeys::Gamepad_RightY) * 110.f * Dt;
+		PC->GetInputMouseDelta(Lx, Ly); { const float Tn = St ? St->Turn : 1.f; Lx *= Tn; Ly *= Tn * (St && St->bInvert ? -1.f : 1.f); } Lx = Lx * 1.6f + Ax(EKeys::Gamepad_RightX) * 170.f * Dt; Ly = Ly * 1.6f + Ax(EKeys::Gamepad_RightY) * 110.f * Dt;
 		bRun = On(EKeys::LeftShift) || On(EKeys::Gamepad_LeftThumbstick) || On(EKeys::Gamepad_FaceButton_Bottom); bHand = On(EKeys::SpaceBar) || On(EKeys::Gamepad_FaceButton_Bottom); bUse = PC->WasInputKeyJustPressed(EKeys::E) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);
 		bTow = PC->WasInputKeyJustPressed(EKeys::F) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left); if (Car && PC->WasInputKeyJustPressed(EKeys::H) && City) City->Sound(TEXT("horn"), Car->GetActorLocation(), 1.f, Car->Mass > 3000.f ? .75f : 1.f);
-		if (PC->WasInputKeyJustPressed(EKeys::Escape)) UKismetSystemLibrary::QuitGame(this, PC, EQuitPreference::Quit, false);
+		bUseDown = On(EKeys::E) || On(EKeys::Gamepad_FaceButton_Top); bTowDown = On(EKeys::F) || On(EKeys::Gamepad_FaceButton_Left); if (Car && PC->WasInputKeyJustPressed(EKeys::L)) Car->bLightsOn = !Car->bLightsOn; bAiming = !Car && St && St->Hand == TEXT("pistol") && On(EKeys::RightMouseButton); bBlock = !Car && !bAiming && (On(EKeys::RightMouseButton) || On(EKeys::Gamepad_LeftShoulder)); bHitL = !Car && (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) || PC->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)); bHitR = !Car && PC->WasInputKeyJustPressed(EKeys::Q); if (!Car && PC->WasInputKeyJustPressed(EKeys::G)) DropIt(420.f);
+		if (St && PC->WasInputKeyJustPressed(EKeys::One)) St->Hand = TEXT(""); if (St && PC->WasInputKeyJustPressed(EKeys::Two) && St->Arms.Contains(TEXT("bat"))) St->Hand = TEXT("bat"); if (St && PC->WasInputKeyJustPressed(EKeys::Three) && St->Arms.Contains(TEXT("pistol"))) St->Hand = TEXT("pistol"); if (!Car && PC->WasInputKeyJustPressed(EKeys::SpaceBar) && !Carrying()) Jump();
 	}
 	else
 	{
 		Act(City, F, R, Gas, Stop, bHand, bRun);
 	}
+	if (Hp <= 0.f) { F = R = Gas = 0.f; bUse = bTow = bHitL = bHitR = false; } else if (Clock - LastHurt > 7.) Hp = FMath::Min(100.f, Hp + Dt * 5.f); Shake = FMath::Max(0.f, Shake - Dt * 2.5f); Shot -= Dt; if (Car && Car->Knock > .55f) Shake = FMath::Max(Shake, .5f);
+	if (bHitL) { if (Carrying()) DropIt(720.f); else if (bAiming) Shoot(); else Punch(St && St->Hand == TEXT("bat") ? 3 : 1 + (Fist++ & 1)); } if (bHitR && !Carrying()) Punch(4); Moves.bGuard = bBlock; Moves.bAim = bAiming; Moves.Up = FMath::DegreesToRadians(Pitch); Moves.bCarry = Thing != nullptr;
 	if (City && City->Fade > 0.f) { F = R = Gas = 0.f; Stop = Car ? 1.f : 0.f; }
 	Yaw += Lx; Pitch = FMath::Clamp(Pitch + Ly, -65.f, 35.f); Quiet = FMath::Abs(Lx) + FMath::Abs(Ly) > .01f ? 0.f : Quiet + Dt;
-	Hint.Reset();
+	Hint.Reset(); Hint2.Reset(); HoldPart = 0.f; TArray<FDHOffer> E, Fs; if (!bMenu && Hp > 0.f && Phaseless(Story)) Offers(E, Fs); E.Sort([](const FDHOffer& A, const FDHOffer& B) { return A.Rank < B.Rank; }); Fs.Sort([](const FDHOffer& A, const FDHOffer& B) { return A.Rank < B.Rank; });
+	if (E.Num()) { Hint = TEXT("E   ") + E[0].Text; if (Last != E[0].Text) { Last = E[0].Text; Pressed = 0.f; } if (E[0].Hold > 0.f) { Pressed = bUseDown ? Pressed + Dt : 0.f; HoldPart = Pressed / E[0].Hold; if (HoldPart >= 1.f) { Pressed = -1e3f; bUse = false; E[0].Do(); return; } if (HoldPart < 0.f) HoldPart = 0.f; if (bUse) bUse = false; } else if (bUse) { bUse = false; E[0].Do(); return; } } else { Last.Reset(); Pressed = 0.f; }
+	if (Fs.Num()) { Hint2 = TEXT("F   ") + Fs[0].Text; if (Fs[0].Hold > 0.f) { PressedF = bTowDown ? PressedF + Dt : 0.f; HoldPart = FMath::Max(HoldPart, FMath::Max(0.f, PressedF / Fs[0].Hold)); if (PressedF >= Fs[0].Hold) { PressedF = -1e3f; Fs[0].Do(); return; } } else if (bTow) { Fs[0].Do(); return; } } else PressedF = 0.f;
+	if (Way.Num()) { const FVector P = GetActorLocation(), D = Way[0] - P; if (D.Size() < 14.) { Way.RemoveAt(0); if (!Way.Num()) { SetActorEnableCollision(true); GetCharacterMovement()->SetMovementMode(MOVE_Falling); } } else { SetActorLocation(P + D.GetSafeNormal() * FMath::Min(D.Size(), 230. * Dt)); if (D.SizeSquared2D() > 100.) SetActorRotation(FRotator(0., D.Rotation().Yaw, 0.)); } F = R = 0.f; }
 	if (Car)
 	{
 		if (bUse) { GetOut(); return; }
-		if (UDHTow* G = Car->Gear) { Hint = G->Offer(); if (bTow) G->Use(); if (G->Busy()) { Gas = Stop = 0.f; bHand = true; } if (City && G->Step == UDHTow::Held && (FVector2D(Car->GetActorLocation()) * .01 - ADHCity::Yard).Size() < 14.) Hint = TEXT("F   Drop it for Kessler"); }
+		if (UDHTow* G = Car->Gear) { if (Hint2.IsEmpty()) { Hint2 = G->Offer(); if (bTow) G->Use(); } if (G->Busy()) { Gas = Stop = 0.f; bHand = true; } if (City && G->Step == UDHTow::Held && (FVector2D(Car->GetActorLocation()) * .01 - ADHCity::Yard).Size() < 14.) Hint2 = TEXT("F   Drop it for Kessler"); }
 		Car->Throttle = Gas; Car->Brake = Stop; Car->Steer = R; Car->bHandbrake = bHand; const float Cy = Car->GetActorRotation().Yaw; if (Quiet > 1.2f && FMath::Abs(Car->Speed) > 1.5f) { Yaw += FMath::FindDeltaAngleDegrees(Yaw, Cy) * FMath::Min(1.f, Dt * 2.6f); Pitch = FMath::FInterpTo(Pitch, -10.f, Dt, 1.5f); }
-		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, float(Car->Size.X) * 105.f + (Car->Gear && Car->Gear->Load ? 420.f : 0.f) + FMath::Abs(Car->Speed) * 4.f, Dt, 4.f); Arm->SetWorldLocation(Car->GetActorLocation() + FVector(0, 0, 95.)); Arm->SocketOffset = FVector(0, 0, 40.); Eye->SetFieldOfView(FMath::FInterpTo(Eye->FieldOfView, 74.f + FMath::Abs(Car->Speed) * .35f, Dt, 3.f));
+		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, float(Car->Size.X) * 105.f + (Car->Gear && Car->Gear->Load ? 420.f : 0.f) + FMath::Abs(Car->Speed) * 4.f, Dt, 4.f); Arm->SetWorldLocation(Car->GetActorLocation() + FVector(0, 0, 95.)); Arm->SocketOffset = FVector(0, 0, 40.); Eye->SetFieldOfView(FMath::FInterpTo(Eye->FieldOfView, (St ? St->Fov : 74.f) + FMath::Abs(Car->Speed) * .35f, Dt, 3.f));
 	}
 	else
 	{
-		const FRotator Y(0., Yaw, 0.); FVector D = Y.RotateVector(FVector(F, R, 0.)); GetCharacterMovement()->MaxWalkSpeed = bRun ? 520.f : 175.f; if (D.SizeSquared() > .01) AddMovementInput(D.GetClampedToMaxSize(1.));
-		ADHCar* N = Nearest(2.6f); if (N) Hint = N->Sitter ? TEXT("E   Pull them out") : TEXT("E   Get in"); if (bUse && N) GetIn(N);
-		Arm->SetRelativeLocation(FVector(0, 0, 62.)); Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, 250.f, Dt, 6.f); Arm->SocketOffset = FVector(0., 42., 8.); Eye->SetFieldOfView(FMath::FInterpTo(Eye->FieldOfView, 74.f, Dt, 4.f));
+		const FRotator Y(0., Yaw, 0.); FVector D = Y.RotateVector(FVector(F, R, 0.)); GetCharacterMovement()->MaxWalkSpeed = Body ? 120.f : Thing ? (bRun ? 270.f : 165.f) : bBlock || bAiming ? 140.f : bRun ? 520.f : 175.f; GetCharacterMovement()->bOrientRotationToMovement = !(bBlock || bAiming || Moves.Blow); if (bBlock || bAiming || Moves.Blow) SetActorRotation(FMath::RInterpTo(GetActorRotation(), Y, Dt, 14.f)); if (D.SizeSquared() > .01) AddMovementInput(D.GetClampedToMaxSize(1.));
+		ADHCar* N = Nearest(2.6f); if (N && !Carrying() && Hint.IsEmpty()) { Hint = N->Sitter ? TEXT("E   Pull them out") : N->bStolen || N->bMine || N == (City ? City->Truck.Get() : nullptr) || !N->bLocked ? TEXT("E   Get in") : TEXT("E   Break in"); if (bUse) { GetIn(N); return; } }
+		Arm->SetRelativeLocation(FVector(0, 0, 62.)); Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bAiming ? 130.f : 250.f, Dt, 6.f); Arm->SocketOffset = FVector(0., 42., 8.); Eye->SetFieldOfView(FMath::FInterpTo(Eye->FieldOfView, bAiming ? 58.f : St ? St->Fov : 74.f, Dt, 6.f));
 	}
-	Arm->SetWorldRotation(FRotator(Pitch, Yaw, 0.)); Moves.Step(GetMesh(), Dt, Car ? 0.f : float(GetVelocity().Size2D()) * .01f, Car != nullptr);
+	Arm->SetWorldRotation(FRotator(Pitch + FMath::Sin(Clock * 47.) * Shake * 1.2, Yaw + FMath::Sin(Clock * 39.) * Shake * 1.2, 0.)); if (Moves.Step(GetMesh(), Dt, Car ? 0.f : float(GetVelocity().Size2D()) * .01f, Car != nullptr)) Swing();
 	if (!Car && GetVelocity().SizeSquared2D() > 2500.) { Foot += float(GetVelocity().Size2D()) * Dt; if (Foot > (bRun ? 135.f : 78.f)) { Foot = 0.f; if (City) City->Sound(*FString::Printf(TEXT("step_%d"), FMath::RandRange(0, 5)), GetActorLocation() - FVector(0, 0, 90.), .22f); } }
 }
 
+
+float ADHNick::GetVelocityNow() const { return Car ? FMath::Abs(Car->Speed) : float(GetVelocity().Size()) * .01f; }
+FVector ADHNick::Looking() const { return FRotator(Pitch, Yaw, 0.).Vector(); }
+void ADHNick::Put(const FVector& At, float To) { if (Car) GetOut(true); Way.Reset(); GetCharacterMovement()->StopMovementImmediately(); SetActorEnableCollision(true); SetActorLocationAndRotation(At, FRotator(0., To, 0.), false, nullptr, ETeleportType::TeleportPhysics); GetCharacterMovement()->SetMovementMode(MOVE_Falling); Yaw = To; Pitch = -8.f; }
+void ADHNick::DropIt(float Throw)
+{
+	const FVector F = GetActorForwardVector(); if (Thing) { ADHThing* T = Thing; Thing = nullptr; T->Let(GetActorLocation() + F * 62. + FVector(0, 0, Throw > 0.f ? 45. : -10.), Throw > 0.f ? Looking() * Throw + FVector(0, 0, 160.) : FVector(0)); if (Throw > 500.f) for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) { const FVector D = It->GetActorLocation() - GetActorLocation(); if (It->Mood != ADHPerson::Down && D.Size() < 750. && (D.GetSafeNormal2D() | Looking().GetSafeNormal2D()) > .965) { It->Hurt(26.f, F); break; } } } if (Body) { ADHPerson* B = Body; Body = nullptr; B->LayDown(GetActorLocation() + F * 75. + FVector(0, 0, 10.)); }
+}
+void ADHNick::Hurt(float M, const FVector& W)
+{
+	if (Hp <= 0.f || Car) return; ADHCity* City = ADHCity::Get(this); if (bBlock && (W | GetActorForwardVector()) < -.2) { M *= .18f; if (City) City->Sound(TEXT("block"), GetActorLocation(), .8f); } else { Moves.Hurt = 1.f; Moves.HurtSide = FMath::RandBool() ? 1.f : -1.f; if (City) City->Sound(*FString::Printf(TEXT("hurt_0_%d"), FMath::RandRange(0, 3)), GetActorLocation(), .7f); } Shake = FMath::Max(Shake, M * .05f); LastHurt = Clock; Hp -= M; if (Hp <= 0.f) { Hp = 0.f; DropIt(); if (City) { City->Tell(TEXT("KNOCKED OUT"), 4.f); City->bHospital = true; City->Fade = 4.f; } }
+}
+void ADHNick::Punch(int32 W) { if (Moves.Blow || Way.Num()) return; Moves.Hit(W, W == 3 ? 1.9f : W == 4 ? 1.8f : 3.f); if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("whoosh"), GetActorLocation(), .5f); }
+/** A blow of Nick's lands on whoever stands closest in front. */
+void ADHNick::Swing()
+{
+	ADHCity* City = ADHCity::Get(this); ADHPerson* Best = nullptr; double B = 185.; const FVector F = GetActorForwardVector(); for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) { if (It->Mood == ADHPerson::Down || It->Mood == ADHPerson::Held || It->Mood == ADHPerson::Stowed || It->Mood == ADHPerson::Ride) continue; const FVector D = It->GetActorLocation() - GetActorLocation(); if (FMath::Abs(D.Z) < 120. && D.Size2D() < B && (D.GetSafeNormal2D() | F) > .45) { B = D.Size2D(); Best = *It; } } if (!City) return;
+	if (Best) { const float M = Moves.Blow == 3 ? 42.f : Moves.Blow == 4 ? 9.f : 17.f; City->Sound(Moves.Blow == 3 ? TEXT("bat") : *FString::Printf(TEXT("punch_%d"), FMath::RandRange(0, 9)), Best->GetActorLocation(), 1.f); Shake = FMath::Max(Shake, .25f); const bool bInnocent = !Best->bFoe && !Best->bKeep; Best->Hurt(M, F); if (Moves.Blow == 4) Best->LaunchCharacter(F * 420. + FVector(0, 0, 90.), true, true); if (Best->bCop) City->Crime(1.f, GetActorLocation(), TEXT("You hit an officer")); else if (bInnocent) City->Crime(.35f, GetActorLocation(), TEXT("They saw that")); return; }
+	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < It->Size.X * 50. + 60. && ((It->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() | F) > .5) { It->Hp = FMath::Max(1.f, It->Hp - (Moves.Blow == 3 ? 6.f : 1.f)); City->Sound(Moves.Blow == 3 ? TEXT("glass") : TEXT("bodyfall"), It->GetActorLocation(), .7f); break; }
+}
+void ADHNick::Shoot()
+{
+	UDHState* St = UDHState::Get(this); ADHCity* City = ADHCity::Get(this); if (Shot > 0.f || !St || !City) return; Shot = .38f; if (St->Ammo <= 0) { City->Sound(TEXT("gun_dry"), GetActorLocation(), .8f); return; } St->Ammo--; City->Sound(TEXT("shot_revolver"), GetActorLocation(), 1.f); Shake = .6f; Pitch += 1.6f; FHitResult H; FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShot), false, this); FCollisionObjectQueryParams O; O.AddObjectTypesToQuery(ECC_WorldStatic); O.AddObjectTypesToQuery(ECC_Pawn); O.AddObjectTypesToQuery(ECC_PhysicsBody); const FVector A = Eye->GetComponentLocation(), D = Eye->GetForwardVector();
+	if (GetWorld()->LineTraceSingleByObjectType(H, A + D * 150., A + D * 9000., O, Q)) { if (ADHPerson* P = Cast<ADHPerson>(H.GetActor())) P->Hurt(60.f, D, true); else if (ADHCar* C = Cast<ADHCar>(H.GetActor())) { C->Hp -= 7.f; City->Sound(TEXT("glass"), H.ImpactPoint, .8f); } } City->Crime(1.1f, GetActorLocation(), TEXT("Everybody heard that")); for (ADHPerson* P : City->People) if (IsValid(P)) P->Scare(GetActorLocation(), 12.f);
+}
+/** Ladders and fire escapes, up and down. */
+void ADHNick::Climbs(TArray<FDHOffer>& Out)
+{
+	ADHTown* T = ADHTown::Get(this); if (!T || Carrying()) return; const FIntPoint C0 = ADHTown::CellOf(GetActorLocation()); const FTransform X = T->Frame(C0); const FVector Me = X.InverseTransformPosition(GetActorLocation() - FVector(0, 0, 88.)) * .01; for (const TArray<FVector>& P : T->Climbs(C0)) { const double A = FVector::Dist(P[0], Me), B = FVector::Dist(P.Last(), Me); if (FMath::Min(A, B) > 1.7) continue; const bool bUp = A <= B; Out.Add({ (P[0].Z < P.Last().Z) == bUp ? TEXT("Climb up") : TEXT("Climb down"), 0.f, 3. + FMath::Min(A, B), [this, P, X, bUp] { Way.Reset(); for (int32 I = 0; I < P.Num(); I++) Way.Add(X.TransformPosition(P[bUp ? I : P.Num() - 1 - I] * 100.) + FVector(0, 0, 95.)); GetCharacterMovement()->StopMovementImmediately(); GetCharacterMovement()->DisableMovement(); SetActorEnableCollision(false); } }); return; }
+}
+/** Everything the hands could do here. */
+void ADHNick::Offers(TArray<FDHOffer>& E, TArray<FDHOffer>& F)
+{
+	ADHCity* City = ADHCity::Get(this); if (!City || Way.Num()) return; if (ADHStory* S = ADHStory::Get(this)) S->Offers(E); if (UDHGarage* G = UDHGarage::Get(this)) G->Offers(this, E, F); if (UDHUnder* U = UDHUnder::Get(this)) { U->Offers(this, E); if (U->Riding >= 0) return; } if (Car) return; const FVector Me = GetActorLocation(), Fw = GetActorForwardVector();
+	if (Carrying()) { E.Add({ Body ? TEXT("Lay them down") : TEXT("Put it down"), 0.f, 9., [this] { DropIt(); } }); for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (!It->Sitter && FVector::Dist2D(It->Trunk(), Me) < 190.) { ADHCar* C = *It; E.Add({ C->Kind == TEXT("tow") ? TEXT("Put it on the truck") : Body ? TEXT("Put them in the trunk") : TEXT("Put it in the trunk"), 0.f, 1., [this, C] { if (Thing) Thing->Stow(C); if (Body) Body->Stow(C); Thing = nullptr; Body = nullptr; LastCar = C; if (ADHCity* Q = ADHCity::Get(this)) Q->Sound(TEXT("door_close"), C->GetActorLocation(), .8f, .85f); } }); break; } return; }
+	for (TActorIterator<ADHThing> It(GetWorld()); It; ++It) { if (It->bHeld) continue; const bool bIn = IsValid(It->LiesIn); const double D = FVector::Dist2D(bIn ? It->LiesIn->Trunk() : It->GetActorLocation(), Me); if (D < (bIn ? 175. : 135.) && FMath::Abs(It->GetActorLocation().Z - Me.Z) < 220. && It->Mesh->IsSimulatingPhysics() != bIn) { ADHThing* T = *It; E.Add({ (bIn ? TEXT("Take out the ") : TEXT("Pick up the ")) + T->Title, 0.f, (bIn ? 2.5 : 1.) + D * .003, [this, T] { T->Hold(GetRootComponent()); Thing = T; } }); } }
+	for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) { ADHPerson* P = *It; const bool bIn = P->Mood == ADHPerson::Stowed; if (!bIn && P->Mood != ADHPerson::Down) continue; if (bIn && !IsValid(P->LiesIn)) continue; const double D = FVector::Dist2D(bIn ? P->LiesIn->Trunk() : P->Lying(), Me); if (D < (bIn ? 175. : 130.)) E.Add({ bIn ? TEXT("Pull them out of the trunk") : TEXT("Pick them up"), .5f, (bIn ? 3. : 2.) + D * .003, [this, P] { P->Pick(GetRootComponent()); Body = P; } }); }
+	if (ADHTown* T = ADHTown::Get(this)) for (ADHDoor* D : T->Doors) if (D && D->Want < .5f && FVector::Dist(D->Middle(), Me) < 230. + D->Wide * 20.) { E.Add({ D->Locked.IsEmpty() ? D->Title.IsEmpty() ? FString(TEXT("Open the door")) : TEXT("Open the ") + D->Title.ToLower() : D->Locked, 0.f, 4., [this, D] { if (D->Locked.IsEmpty()) { D->Push(GetActorLocation(), 5.f); if (ADHCity* Q = ADHCity::Get(this)) Q->Sound(TEXT("door_open"), D->Middle(), .5f); } } }); break; }
+	Climbs(E); (void)Fw; (void)F;
+}
 
 /** Scripted runs for the tests: tow, chase, town, drive and walk. */
 void ADHNick::Act(ADHCity* City, float& F, float& R, float& Gas, float& Stop, bool& bHand, bool& bRun)
@@ -109,7 +163,7 @@ void ADHNick::Act(ADHCity* City, float& F, float& R, float& Gas, float& Stop, bo
 		else if (Stage == 1 && In > 1.5) { UE_LOG(LogTemp, Display, TEXT("ACT offer: %s"), *G->Offer()); G->Use(); Next(G->Busy() ? TEXT("hooking") : TEXT("NOT HOOKED")); }
 		else if (Stage == 2 && (G->Step == UDHTow::Held || In > 14.)) Next(G->Step == UDHTow::Held ? TEXT("held") : TEXT("NOT HELD"));
 		else if (Stage == 3) { Gas = In < 5. ? .7f : 0.f; R = In > 2. && In < 3. ? -.4f : In > 3. && In < 4. ? .4f : 0.f; Stop = In > 5. ? 1.f : 0.f; if (In > 7.5) { Next(TEXT("drove")); Truck->Hull->SetPhysicsLinearVelocity(FVector(0)); Truck->Place(FVector(1800., -2300., 5.), FVector(0, 1, 0)); } }
-		else if (Stage == 4 && In > 1.5) { G->Use(); Next(*G->Offer()); } else if (Stage == 5 && In > 3.) Next(*FString::Printf(TEXT("money %d, delivered %d, load %d"), City->Money, City->Delivered, G->Load != nullptr));
+		else if (Stage == 4 && In > 1.5) { G->Use(); Next(*G->Offer()); } else if (Stage == 5 && In > 3.) Next(*FString::Printf(TEXT("money %d, delivered %d, load %d"), City->Cash(), City->Delivered, G->Load != nullptr));
 		if (G->Load) UE_LOG(LogTemp, Verbose, TEXT("load"));
 	}
 	else if (Script == TEXT("chase") && G)
@@ -123,7 +177,7 @@ void ADHNick::Act(ADHCity* City, float& F, float& R, float& Gas, float& Stop, bo
 	const FVector P = Where(); if (T - Logged >= (Long > 30. ? 2. : .5))
 	{
 		Logged = T; int32 Units = 0, Go = 0; double Near = 999.; FString Tr; if (City) for (const FDHDriver& D : City->Drivers) if (ADHCar* C = D.Car.Get()) { if (D.bUnit) { Units++; Near = FMath::Min(Near, FVector::Dist2D(C->GetActorLocation(), P) * .01); } else { if (FMath::Abs(C->Speed) > 1.f) Go++; } Tr += FString::Printf(TEXT(" %.0f,%.0f/%.0f"), C->GetActorLocation().X * .01, C->GetActorLocation().Y * .01, C->Speed); }
-		UE_LOG(LogTemp, Display, TEXT("ACT %s t %.1f in %d at %.1f %.1f %.2f speed %.1f tilt %.2f | people %d cars %d moving %d units %d near %.0f wanted %d seen %d money %d%s"), *Script, T, Car != nullptr, P.X * .01, P.Y * .01, P.Z * .01, Car ? Car->Speed : GetVelocity().Size() * .01, Car ? Car->GetActorUpVector().Z : 1., City ? City->People.Num() : 0, City ? City->Drivers.Num() : 0, Go, Units, Near, City ? City->Wanted : 0, City && City->bSeen, City ? City->Money : 0, *Tr);
+		UE_LOG(LogTemp, Display, TEXT("ACT %s t %.1f in %d at %.1f %.1f %.2f speed %.1f tilt %.2f | people %d cars %d moving %d units %d near %.0f wanted %d seen %d money %d%s"), *Script, T, Car != nullptr, P.X * .01, P.Y * .01, P.Z * .01, Car ? Car->Speed : GetVelocity().Size() * .01, Car ? Car->GetActorUpVector().Z : 1., City ? City->People.Num() : 0, City ? City->Drivers.Num() : 0, Go, Units, Near, City ? City->Wanted : 0, City && City->bSeen, City ? City->Cash() : 0, *Tr);
 		if (G && G->Load) { const FVector L = G->Load->GetActorLocation() * .01; UE_LOG(LogTemp, Display, TEXT("ACT load at %.1f %.1f %.2f step %d raise %.2f"), L.X, L.Y, L.Z, int32(G->Step), G->Raise); }
 	}
 	if (T > Long) UKismetSystemLibrary::QuitGame(this, PC, EQuitPreference::Quit, true);
