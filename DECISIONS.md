@@ -12,3 +12,5 @@
 - The save is `Saved/DeadHook/progress.json`, apart from the Godot game's. Written whole beside the old one, then moved over it. Tests never touch it (`-Test`, `-Act`), and `-Save=name` uses another.
 - Tests: `allnights.sh` (a robot plays all 45 nights; it jumps from place to place, so it proves the order of things and not the driving), `alljobs.sh`, `ui.sh <script>` (cross, tow, chase, fight, subway, stairs, house), `monkey.sh <seed> <seconds>` (random keys).
 - The voice maker and Unreal must not use the graphics card at the same time: the card hangs and the game dies. `polite.py` holds the voices while any Unreal runs.
+- `pack.sh` makes the stand-alone game in `Pack/`. More tests: `ui.sh flow -Menu` (every menu with real keys), `life` (Danny, elevator, keeping and selling cars), `roads` (every lane near the start), `lanhost` + `languest` (two copies, real time: `FIX=`), `speed.sh`.
+- Meshes with a see-through material go without Nanite (`tools/editor/glass.py`, after every mesh import): the engine draws a broken stand-in otherwise.
