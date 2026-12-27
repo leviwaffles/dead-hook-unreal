@@ -1,4 +1,5 @@
 #include "DHStory.h"
+#include "DHNet.h"
 #include "DHBank.h"
 #include "DHKeep.h"
 #include "DHGarage.h"
@@ -26,7 +27,7 @@ static double Gap(const FVector& A, const FVector& B) { return FVector::Dist2D(A
 static const FArr* List(const FDHJson& O, const TCHAR* K) { const FArr* A = nullptr; if (O) O->TryGetArrayField(K, A); return A; }
 static FDHJson Obj(const FDHJson& O, const TCHAR* K) { const FDHJson* A = nullptr; return O && O->TryGetObjectField(K, A) ? *A : nullptr; }
 static FLinearColor Tone(const FDHJson& O, const TCHAR* K, FLinearColor Else) { const FDHJson C = Obj(O, K); const FArr* A = List(C, TEXT("c")); return A ? FLinearColor::FromSRGBColor(FLinearColor((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber()).ToFColor(false)) : Else; }
-static FVector Spot(const FDHJson& O, const TCHAR* K = TEXT("at")) { const TSharedPtr<FJsonValue> V = O ? O->TryGetField(FString(K)) : nullptr; return ADHStory::Vec(V); }
+FVector ADHStory::Spot(const FDHJson& O, const TCHAR* K) { const TSharedPtr<FJsonValue> V = O ? O->TryGetField(FString(K)) : nullptr; return ADHStory::Vec(V); }
 FVector ADHStory::Vec(const TSharedPtr<FJsonValue>& V) { const FDHJson* O; const FArr* A = nullptr; if (V && V->TryGetObject(O)) A = List(*O, TEXT("v")); return A ? FVector((*A)[0]->AsNumber(), (*A)[2]->AsNumber(), (*A)[1]->AsNumber()) * 100. : FVector(0); }
 FDHJson ADHStory::Js(const FString& T) { FDHJson O; if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(T), O)) UE_LOG(LogTemp, Error, TEXT("Bad step: %s"), *T); return O; }
 double ADHStory::Num(const FDHJson& O, const TCHAR* K, double Else) { double V = Else; if (O) O->TryGetNumberField(K, V); return V; }
@@ -137,8 +138,8 @@ void ADHStory::Enter(int32 I)
 }
 void ADHStory::Next() { if (!S) return; Say(S, TEXT("end")); Clock = -1.f; if (Ring) { Ring->Stop(); Ring = nullptr; } const FString Ev = Str(S, TEXT("event")); if (!Ev.IsEmpty()) Special(Ev, S); if (int32 P = Num(S, TEXT("pay"))) Paid(P, Str(S, TEXT("name"))); if (S) Enter(Index + 1); }
 void ADHStory::Lose(const FString& Why) { if (Phase != Play) return; UE_LOG(LogTemp, Display, TEXT("STORY FAILED night %d step %d %s: %s"), Night, Index, *Doing(), *Why); Fail = Why; Lines.Reset(); if (Night <= 0) { Quit(Why); return; } Phase = Failed; PhaseFor = 5.f; }
-void ADHStory::Paid(int32 M, const FString& For) { if (UDHState* Q = UDHState::Get(this)) Q->Earn(M); ADHCity* C = ADHCity::Get(this); C->Sound(TEXT("under_chime"), C->Nick()->Where(), .8f); Tell(FString::Printf(TEXT("$%s%s%s"), *UDHState::Money(M), For.IsEmpty() ? TEXT("") : TEXT("  for "), *For)); }
-void ADHStory::Quit(const FString& Why) { if (ADHKeep* Kp = ADHKeep::Get(this)) Kp->TaleStop(); if (ADHBank* Bk = ADHBank::Get(this)) if (Bk->bOn) Bk->Stop(); Sheet = FDHSheet(); Steps.Reset(); S = nullptr; JobName.Reset(); Objective.Reset(); Tip.Reset(); bMarker = false; Bar = Clock = -1.f; if (Ring) { Ring->Stop(); Ring = nullptr; } if (!Why.IsEmpty()) Tell(Why); for (auto& C : Cars) if (IsValid(C.Value)) C.Value->bKeep = false; for (auto& P : Folk) if (IsValid(P.Value)) P.Value->bKeep = false; Cars.Reset(); Folk.Reset(); Goods.Reset(); Mate = nullptr; }
+void ADHStory::Paid(int32 M, const FString& For) { if (Night <= 0 && Steps.Num()) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Cut(M, For); if (UDHState* Q = UDHState::Get(this)) Q->Earn(M); ADHCity* C = ADHCity::Get(this); C->Sound(TEXT("under_chime"), C->Nick()->Where(), .8f); Tell(FString::Printf(TEXT("$%s%s%s"), *UDHState::Money(M), For.IsEmpty() ? TEXT("") : TEXT("  for "), *For)); }
+void ADHStory::Quit(const FString& Why) { if (Steps.Num()) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Over(Why); if (ADHKeep* Kp = ADHKeep::Get(this)) Kp->TaleStop(); if (ADHBank* Bk = ADHBank::Get(this)) if (Bk->bOn) Bk->Stop(); Sheet = FDHSheet(); Steps.Reset(); S = nullptr; JobName.Reset(); Objective.Reset(); Tip.Reset(); bMarker = false; Bar = Clock = -1.f; if (Ring) { Ring->Stop(); Ring = nullptr; } if (!Why.IsEmpty()) Tell(Why); for (auto& C : Cars) if (IsValid(C.Value)) C.Value->bKeep = false; for (auto& P : Folk) if (IsValid(P.Value)) P.Value->bKeep = false; Cars.Reset(); Folk.Reset(); Goods.Reset(); Mate = nullptr; }
 /** After the last step. */
 void ADHStory::Finish()
 {
@@ -249,7 +250,7 @@ void ADHStory::Events(float Dt)
 	}
 }
 void ADHStory::Offered(const FString& Text, const FVector& At, float R, float Hold, TFunction<void()> Do) { ADHNick* N = ADHCity::Get(this)->Nick(); const double D = FVector::Dist(N->Where(), At) * .01; if (R < 50.f && (D > R + .9 || N->Car)) return; Extra.Add({ Text, Hold, -5. + D * .1, Do }); }
-void ADHStory::Offers(TArray<FDHOffer>& Out) { Out.Append(Extra); }
+void ADHStory::Offers(TArray<FDHOffer>& Out) { Out.Append(Extra); if (LentFor > 0.f) Out.Append(Lent); }
 void ADHStory::Ask(const FDHSheet& Q) { Sheet = Q; AskIn = .3f; if (!bAuto) if (UDHGarage* G = UDHGarage::Get(this)) G->Page = TEXT("ask"); }
 
 void ADHStory::Tick(float Dt)
@@ -257,7 +258,7 @@ void ADHStory::Tick(float Dt)
 	Super::Tick(Dt); ADHCity* City = ADHCity::Get(this); ADHTown* Town = ADHTown::Get(this); if (!City || !City->Nick() || !Town || !Town->Ready()) return; UDHState* Q = UDHState::Get(this); NoteFor -= Dt; if (Phase == Off) { if (Q && Q->Start >= 0) Begin(Q->Start, Q->Checkpoint); return; }
 	if (!JobAsk.IsEmpty() && ADHBank::Get(this)) { const FString J = JobAsk; JobAsk.Reset(); Job(J); }
 	if (bAuto && Sheet.Rows.Num() && (AskIn -= Dt) <= 0.f) { int32 I = Sheet.Pick; if (I < 0) I = Sheet.Rows.IndexOfByPredicate([](const FDHSheet::FRow& R) { return R.bOn && R.Do; }); const FDHSheet Q2 = Sheet; Sheet = FDHSheet(); if (Q2.Rows.IsValidIndex(I) && Q2.Rows[I].Do) Q2.Rows[I].Do(); }
-	Speak(Dt); PhaseFor -= Dt; Extra.Reset(); if (Phase == Card) { if (PhaseFor <= 0.f) Phase = Play; return; } if (Phase == Ending) { if (!Lines.Num() && LineFor <= 0.f) Finish(); return; } if (Phase == Failed || Phase == Over) { if (bAuto && ++AutoAt > 0) FPlatformMisc::RequestExit(false); return; }
+	LentFor -= Dt; Speak(Dt); PhaseFor -= Dt; Extra.Reset(); if (Phase == Card) { if (PhaseFor <= 0.f) Phase = Play; return; } if (Phase == Ending) { if (!Lines.Num() && LineFor <= 0.f) Finish(); return; } if (Phase == Failed || Phase == Over) { if (bAuto && ++AutoAt > 0) FPlatformMisc::RequestExit(false); return; }
 	if (!S) return; In += Dt; const FVector P = City->Nick()->Where(); Gone += float(FMath::Min(bAuto ? 400. : 60., Gap(P, WasAt))); WasAt = P; if (City->Nick()->Hp <= 0.f) return; const FDHJson Was = S; Events(Dt); if (S != Was || !S || Phase != Play) return; Work(Dt); if (bAuto && S && Phase == Play) Auto(Dt);
 }
 

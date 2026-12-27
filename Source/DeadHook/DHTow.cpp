@@ -1,4 +1,5 @@
 #include "DHTow.h"
+#include "DHNet.h"
 #include "DHCar.h"
 #include "DHCity.h"
 #include "Components/BoxComponent.h"
@@ -56,7 +57,7 @@ void UDHTow::Use()
 
 void UDHTow::Attach(ADHCar* C, float WhichEnd)
 {
-	Load = C; End = WhichEnd; C->SetHitched(true); Axle = C->OnGround(FVector(0., 0., End < 0.f ? C->Axles.Y : C->Axles.X)); StartAt = C->OnGround(FVector(0)); StartTurn = C->GetActorQuat();
+	if (C->bPuppet) if (UDHNet* Nt = UDHNet::Get(C)) Nt->Claim(C); Load = C; End = WhichEnd; C->SetHitched(true); Axle = C->OnGround(FVector(0., 0., End < 0.f ? C->Axles.Y : C->Axles.X)); StartAt = C->OnGround(FVector(0)); StartTurn = C->GetActorQuat();
 	Haul = .7f + FMath::Clamp(float(FVector::Dist2D(Hook(), C->OnGround(FVector(0., 0., End * C->Size.X * .5)))) * .01f, 0.f, 3.5f) * .4f; Out = Hauled = Low = Under = Raise = 0.f; Claw = 1.f; Step = Reach;
 	ADHCity* City = ADHCity::Get(this); if (City) City->Sound(TEXT("chain"), Hook(), .8f);
 	if (!C->bStolen) { C->bStolen = true; if (City) City->Crime(.5f, C->GetActorLocation(), TEXT("Somebody saw you take it")); }

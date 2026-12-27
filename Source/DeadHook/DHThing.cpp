@@ -1,4 +1,6 @@
 #include "DHThing.h"
+#include "DHNet.h"
+#include "DHNick.h"
 #include "DHCar.h"
 #include "DHTown.h"
 #include "Components/StaticMeshComponent.h"
@@ -18,6 +20,6 @@ ADHThing* ADHThing::Make(const UObject* On, const FString& Id, const FString& Ti
 	}
 	T->Mesh->SetSimulatePhysics(true); T->Mesh->SetMassOverrideInKg(NAME_None, 14.f); T->Mesh->SetLinearDamping(.4f); T->Mesh->SetAngularDamping(1.5f); return T;
 }
-void ADHThing::Hold(USceneComponent* By) { LiesIn = nullptr; bHeld = true; SetActorHiddenInGame(false); Mesh->SetSimulatePhysics(false); Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); AttachToComponent(By, FAttachmentTransformRules::SnapToTargetNotIncludingScale); const FVector E = Mesh->GetStaticMesh() ? Mesh->GetStaticMesh()->GetBounds().Origin * GetActorScale3D() : FVector(0); SetActorRelativeLocation(FVector(44., 0., 12.) - E); SetActorRelativeRotation(FRotator(0., Id == TEXT("case") ? 90. : 0., 0.)); }
+void ADHThing::Hold(USceneComponent* By) { if (bPuppet && Cast<ADHNick>(By->GetOwner())) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Claim(this); LiesIn = nullptr; bHeld = true; SetActorHiddenInGame(false); Mesh->SetSimulatePhysics(false); Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); AttachToComponent(By, FAttachmentTransformRules::SnapToTargetNotIncludingScale); const FVector E = Mesh->GetStaticMesh() ? Mesh->GetStaticMesh()->GetBounds().Origin * GetActorScale3D() : FVector(0); SetActorRelativeLocation(FVector(44., 0., 12.) - E); SetActorRelativeRotation(FRotator(0., Id == TEXT("case") ? 90. : 0., 0.)); }
 void ADHThing::Let(const FVector& At, const FVector& V) { bHeld = false; LiesIn = nullptr; DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); SetActorLocation(At); SetActorHiddenInGame(false); Mesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); Mesh->SetSimulatePhysics(true); Mesh->SetPhysicsLinearVelocity(V); }
 void ADHThing::Stow(ADHCar* C) { bHeld = false; Mesh->SetSimulatePhysics(false); Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); LiesIn = C; AttachToComponent(C->GetRootComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale); SetActorHiddenInGame(true); }

@@ -10,6 +10,6 @@ class ADHThing : public AActor
 	GENERATED_BODY()
 public:
 	ADHThing(); virtual void Tick(float Dt) override; static ADHThing* Make(const UObject* On, const FString& Id, const FString& Title, const FVector& At);
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Mesh; UPROPERTY() TObjectPtr<ADHCar> LiesIn; FString Id, Title, Goods; bool bHeld = false; int32 Worth = 0;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Mesh; UPROPERTY() TObjectPtr<ADHCar> LiesIn; FString Id, Title, Goods; bool bHeld = false, bPuppet = false; uint32 Net = 0; int32 Worth = 0;
 	void Hold(USceneComponent* By); void Let(const FVector& At, const FVector& V); void Stow(ADHCar* C);
 };

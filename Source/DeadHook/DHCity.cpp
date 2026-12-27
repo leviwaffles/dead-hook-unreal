@@ -1,5 +1,6 @@
 #include "DHCity.h"
 #include "DHBadge.h"
+#include "DHNet.h"
 #include "DHCar.h"
 #include "DHNick.h"
 #include "DHPerson.h"
@@ -122,7 +123,7 @@ bool ADHCity::AddDriver(bool bLaw, double Near, double Far)
 	{
 		FVector2D P = Me + FVector2D(FMath::FRandRange(-Far, Far), FMath::FRandRange(-Far, Far)), H; if (FMath::RandBool()) { P.Y = CZ + PZ * FMath::RoundToDouble((P.Y - CZ) / PZ); H = FVector2D(FMath::RandBool() ? 1. : -1., 0.); if (FMath::Abs(P.X - CX - PX * FMath::RoundToDouble((P.X - CX) / PX)) < 18.) continue; } else { P.X = CX + PX * FMath::RoundToDouble((P.X - CX) / PX); H = FVector2D(0., FMath::RandBool() ? 1. : -1.); if (FMath::Abs(P.Y - CZ - PZ * FMath::RoundToDouble((P.Y - CZ) / PZ)) < 18.) continue; }
 		if (!Inside(P)) continue; if (ADHTown* T = ADHTown::Get(this)) if (!T->Loaded(FVector(P.X * 100., P.Y * 100., 0.))) continue;
-		P = Lane(P, H); const double D = (P - Me).Size(); if (D < Near || D > Far || !Hidden(FVector(P.X * 100., P.Y * 100., 80.), Near)) continue; bool bFree = true; for (TActorIterator<ADHCar> It(GetWorld()); It && bFree; ++It) { const FVector2D O = Flat(It->GetActorLocation()) - P; bFree = !(FMath::Abs(O | H) < 9. && FMath::Abs(O | Rt(H)) < 2.2); } if (!bFree) continue;
+		P = Lane(P, H); if (UDHNet* Nt = UDHNet::Get(this)) if (!Nt->Mine(FVector(P.X * 100., P.Y * 100., 80.))) continue; const double D = (P - Me).Size(); if (D < Near || D > Far || !Hidden(FVector(P.X * 100., P.Y * 100., 80.), Near)) continue; bool bFree = true; for (TActorIterator<ADHCar> It(GetWorld()); It && bFree; ++It) { const FVector2D O = Flat(It->GetActorLocation()) - P; bFree = !(FMath::Abs(O | H) < 9. && FMath::Abs(O | Rt(H)) < 2.2); } if (!bFree) continue;
 		ADHCar* C = Spawn(bLaw ? TEXT("interceptor") : Kinds[FMath::RandRange(0, int32(UE_ARRAY_COUNT(Kinds)) - 1)], P, H, bLaw, bLaw ? FLinearColor(.45f, .46f, .47f) : Colours[FMath::RandRange(0, int32(UE_ARRAY_COUNT(Colours)) - 1)] * FMath::FRandRange(.7f, 1.4f));
 		FActorSpawnParameters S; S.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; ADHPerson* O = GetWorld()->SpawnActor<ADHPerson>(C->GetActorLocation(), FRotator::ZeroRotator, S); O->Setup(Looks++, bLaw); O->Sit(C); FDHDriver& Q = Drivers.AddDefaulted_GetRef(); Q.Car = C; Q.H = H; Q.Cruise = FMath::FRandRange(8., 11.5); Q.bUnit = bLaw; return true;
 	}
@@ -142,7 +143,7 @@ void ADHCity::AddPerson(double Near, double Far)
 	for (int32 I = 0; I < 14; I++)
 	{
 		const FIntPoint Q0 = ADHTown::CellOf(N->Where()); const FIntVector A(Q0.X + FMath::RandRange(-1, 1), Q0.Y + FMath::RandRange(-1, 1), FMath::RandRange(0, 3)); const FVector2D PA = ADHPerson::Corner(A); if (FMath::Abs(PA.X) > ADHTown::EX + 10. || FMath::Abs(PA.Y) > ADHTown::EZ + 10.) continue; if (ADHTown* T = ADHTown::Get(this)) if (!T->Loaded(FVector(PA.X * 100., PA.Y * 100., 0.))) continue; TArray<FIntVector> L; Links(A, L); L.RemoveAll([&](const FIntVector& K) { return K.X != A.X || K.Y != A.Y; }); if (!L.Num()) continue; const FIntVector B = L[FMath::RandRange(0, L.Num() - 1)];
-		const FVector2D P = FMath::Lerp(PA, ADHPerson::Corner(B), FMath::FRandRange(.05, .95)); const double D = (P - Me).Size(); const FVector W(P.X * 100., P.Y * 100., 112.); if (D < Near || D > Far || !Hidden(W, Near)) continue; FHitResult H; if (GetWorld()->OverlapAnyTestByObjectType(W, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeCapsule(26.f, 78.f))) continue;
+		const FVector2D P = FMath::Lerp(PA, ADHPerson::Corner(B), FMath::FRandRange(.05, .95)); const double D = (P - Me).Size(); const FVector W(P.X * 100., P.Y * 100., 112.); if (D < Near || D > Far || !Hidden(W, Near)) continue; if (UDHNet* Nt = UDHNet::Get(this)) if (!Nt->Mine(W)) continue; FHitResult H; if (GetWorld()->OverlapAnyTestByObjectType(W, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeCapsule(26.f, 78.f))) continue;
 		FActorSpawnParameters S; S.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; ADHPerson* O = GetWorld()->SpawnActor<ADHPerson>(W, FRotator(0., FMath::RadiansToDegrees(FMath::Atan2(ADHPerson::Corner(B).Y - P.Y, ADHPerson::Corner(B).X - P.X)), 0.), S); O->Setup(Looks++, false); O->From = A; O->To = B; People.Add(O); return;
 	}
 }
@@ -159,10 +160,11 @@ void ADHCity::Tick(float Dt)
 	Tidy -= Dt; if (Tidy <= 0.f)
 	{
 		Tidy = .35f; Drivers.RemoveAll([](const FDHDriver& D) { return !D.Car.IsValid(); }); People.RemoveAll([](const TObjectPtr<ADHPerson>& P) { return !IsValid(P); }); int32 Moving = 0;
-		for (int32 I = Drivers.Num() - 1; I >= 0; I--) { FDHDriver& D = Drivers[I]; ADHCar* C = D.Car.Get(); const double G = FVector::Dist2D(C->GetActorLocation(), Me) * .01; if (C->bPlayer || C->bHitched || C->bStolen) { Drivers.RemoveAt(I); continue; } if (D.bKeep) continue; const bool bOver = C->GetActorUpVector().Z < .3 || C->GetActorLocation().Z < -200.; if ((G > 215. || (D.Lost > 30.f || bOver) && G > 45. && Hidden(C->GetActorLocation(), 45.)) && !(D.bUnit && !C->Sitter)) { Remove(C); Drivers.RemoveAt(I); continue; } if (!D.bUnit) Moving++; }
+		for (int32 I = Drivers.Num() - 1; I >= 0; I--) { FDHDriver& D = Drivers[I]; ADHCar* C = D.Car.Get(); const double G = FVector::Dist2D(C->GetActorLocation(), Me) * .01; if (C->bPlayer || C->bHitched || C->bStolen) { Drivers.RemoveAt(I); continue; } if (D.bKeep) continue; const bool bOver = C->GetActorUpVector().Z < .3 || C->GetActorLocation().Z < -200.; if ((G > 215. || (D.Lost > 30.f || bOver) && G > 45. && Hidden(C->GetActorLocation(), 45.)) && !(D.bUnit && !C->Sitter)) { if (UDHNet* Nt = UDHNet::Get(this)) if (!bOver && Nt->Give(C)) { if (Drivers.IsValidIndex(I) && Drivers[I].Car == C) Drivers.RemoveAt(I); continue; } Remove(C); Drivers.RemoveAt(I); continue; } if (!D.bUnit) Moving++; }
+		int32 Crowd = People.Num(); if (UDHNet* Nt = UDHNet::Get(this)) for (const auto& K : Nt->Ents) if (K.Value.Owner != Nt->Id() && K.Value.Actor.IsValid() && FVector::Dist2D(K.Value.At, Me) < 15000.) { if (K.Value.Type == 0 && (K.Value.Flags & 8)) Moving++; else if (K.Value.Type == 1) Crowd++; }
 		if (Moving < Cars) AddDriver(false, 62., 190.);
-		for (int32 I = People.Num() - 1; I >= 0; I--) { ADHPerson* P = People[I]; if (P->bKeep || P->Mood == ADHPerson::Held || P->Mood == ADHPerson::Stowed || P->Mood == ADHPerson::Ride) continue; const FVector At = P->Mood == ADHPerson::Down ? P->GetMesh()->GetComponentLocation() : P->GetActorLocation(); if (FVector::Dist2D(At, Me) > 10500. || At.Z < -300. || (P->DownFor > 25.f && Hidden(At, 20.))) { P->Destroy(); People.RemoveAt(I); } }
-		if (People.Num() < Folk) AddPerson(38., 95.);
+		for (int32 I = People.Num() - 1; I >= 0; I--) { ADHPerson* P = People[I]; if (P->bKeep || P->Mood == ADHPerson::Held || P->Mood == ADHPerson::Stowed || P->Mood == ADHPerson::Ride) continue; const FVector At = P->Mood == ADHPerson::Down ? P->GetMesh()->GetComponentLocation() : P->GetActorLocation(); if (FVector::Dist2D(At, Me) > 10500. || At.Z < -300. || (P->DownFor > 25.f && Hidden(At, 20.))) { if (UDHNet* Nt = UDHNet::Get(this)) if (At.Z > -300. && P->DownFor < 25.f && Nt->Give(P)) continue; P->Destroy(); People.RemoveAt(I); } }
+		if (Crowd < Folk) AddPerson(38., 95.);
 	}
 	for (int32 I = 0; I < Drivers.Num(); I++) { FDHDriver D = Drivers[I]; Drive(D, Dt); if (Drivers.IsValidIndex(I) && Drivers[I].Car == D.Car) Drivers[I] = D; }
 	Law(Dt);
@@ -176,13 +178,14 @@ void ADHCity::Parked(bool bAll)
 	const int32 Turns = bAll ? Spots.Num() : 3; const double Now = FPlatformTime::Seconds(); for (int32 I = 0; I < Turns && Spots.Num(); I++)
 	{
 		const TPair<FTransform, uint32>& S = Spots[ParkAt++ % Spots.Num()]; const FVector P = S.Key.GetLocation(); const uint32 Id = S.Value; const double D = FVector::Dist2D(P, Me); TWeakObjectPtr<ADHCar>* Was = Stand.Find(Id);
-		if (Was && Was->IsValid()) { ADHCar* V = Was->Get(); if (V->bStolen || V->bPlayer || V->bHitched) { Gone.Add(Id); Stand.Remove(Id); } else if (D > 13500. && FVector::Dist2D(V->GetActorLocation(), Me) > 12000.) { V->Destroy(); Stand.Remove(Id); } continue; }
+		if (Was && Was->IsValid()) { ADHCar* V = Was->Get(); if (V->bStolen || V->bPlayer || V->bHitched || V->bPuppet || V->Net) { Gone.Add(Id); Stand.Remove(Id); } else if (D > 13500. && FVector::Dist2D(V->GetActorLocation(), Me) > 12000.) { V->Destroy(); Stand.Remove(Id); } continue; }
 		if (Gone.Contains(Id) || D > 11500. || (D < 7000. && !bAll && !Hidden(P, 25.)) || FVector::Dist2D(P, FVector(1800., -3700., 0.)) < 900.) continue; bool bFree = true; for (TActorIterator<ADHCar> It(GetWorld()); It && bFree; ++It) bFree = FVector::DistSquared2D(It->GetActorLocation(), P) > 520. * 520.; if (!bFree) continue;
-		const FVector F = -S.Key.GetUnitAxis(EAxis::Y); ADHCar* V = Spawn(Kinds[(Id >> 8) % 22], FVector2D(P.X, P.Y) * .01, FVector2D(F.X, F.Y), false, Colours[(Id >> 14) % UE_ARRAY_COUNT(Colours)]); Stand.Add(Id, V); if (!bAll) return;
+		const FVector F = -S.Key.GetUnitAxis(EAxis::Y); ADHCar* V = Spawn(Kinds[(Id >> 8) % 22], FVector2D(P.X, P.Y) * .01, FVector2D(F.X, F.Y), false, Colours[(Id >> 14) % UE_ARRAY_COUNT(Colours)]); V->ParkId = Id; V->ParkedAt = V->GetActorLocation(); Stand.Add(Id, V); if (!bAll) return;
 	}
 	(void)Now;
 }
 
+ADHCar* ADHCity::Stood(uint32 Id) { for (auto It = Stand.CreateIterator(); It; ++It) if ((It.Key() & 0x3FFFFFFFu) == Id) { ADHCar* V = It.Value().Get(); Gone.Add(It.Key()); It.RemoveCurrent(); return V; } for (const auto& S : Spots) if ((S.Value & 0x3FFFFFFFu) == Id) Gone.Add(S.Value); return nullptr; }
 int32 ADHCity::Cash() const { const UDHState* S = UDHState::Get(this); return S ? S->Cash : 0; }
 // ---- the law ---------------------------------------------------------------------------------------------------------
 bool ADHCity::Sees(const FVector& From, double Reach) const { ADHNick* N = Nick(); if (!N) return false; const FVector P = N->Where() + FVector(0, 0, 50.); if (FVector::Dist(From, P) > Reach * 100.) return false; FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, From + FVector(0, 0, 70.), P, FCollisionObjectQueryParams(ECC_WorldStatic)); }
@@ -191,7 +194,7 @@ void ADHCity::Crime(float Much, const FVector& Where, const FString& Say)
 {
 	if (ADHBadge* Bg = ADHBadge::Get(this)) if (Bg->Covers(Much)) return; bool bLaw = false, bFolk = false; auto Clear = [&](const FVector& E) { FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, E + FVector(0, 0, 60.), Where + FVector(0, 0, 80.), FCollisionObjectQueryParams(ECC_WorldStatic)); };
 	for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) { if (It->Mood == ADHPerson::Down) continue; const double D = FVector::Dist(It->GetActorLocation(), Where) * .01; if (D < (It->bCop ? 45. : 28.) && Clear(It->GetActorLocation())) { (It->bCop ? bLaw : bFolk) = true; if (!It->bCop && Much > .6f && D < 16.) It->Scare(Where, 6.f); } }
-	if (!bLaw && !bFolk) { if (Wanted == 0) Tell(TEXT("Nobody saw that")); return; }
+	if (Much > .6f) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Frighten(Where); if (!bLaw && !bFolk) { if (Wanted == 0) Tell(TEXT("Nobody saw that")); return; }
 	Heat = FMath::Clamp(FMath::Max(Heat + Much, bLaw ? .8f : 0.f), 0.f, 3.2f); Unseen = 0.f; LastSeen = Where; Tell(bLaw ? TEXT("The police saw that") : Say);
 }
 void ADHCity::Struck(ADHPerson* P, ADHCar* By, float Speed) { UE_LOG(LogTemp, Display, TEXT("STRUCK %s at %.1f by %s"), P->bCop ? TEXT("officer") : TEXT("person"), Speed, By->bPlayer ? TEXT("Nick") : TEXT("traffic")); if (By->bPlayer) Crime(P->bCop ? 1.6f : Speed > 11.f ? 1.4f : .9f, P->GetActorLocation(), TEXT("They saw you run somebody down")); }
@@ -218,7 +221,7 @@ void ADHCity::Law(float Dt)
 		Dispatch = 2.5f; int32 Units = 0; for (FDHDriver& D : Drivers) if (D.bUnit) Units++;
 		if (Units < Wanted + 1 && Wanted > 0) { if (AddDriver(true, 55., 130.)) Dispatch = 8.f; } else if (Wanted == 0 && Units == 0 && Clock > 20. && FMath::FRand() < .12f) AddDriver(true, 80., 190.);
 		if (Wanted == 0) { int32 Keep = 1; for (int32 I = Drivers.Num() - 1; I >= 0; I--) if (Drivers[I].bUnit && Drivers[I].Car.IsValid() && --Keep < 0 && FVector::Dist2D(Drivers[I].Car->GetActorLocation(), N->Where()) > 7000. && Drivers[I].Car->Sitter) { Remove(Drivers[I].Car.Get()); Drivers.RemoveAt(I); } }
-		for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) if (It->bCop && It->Mood == ADHPerson::Chase && FVector::Dist2D(It->GetActorLocation(), N->Where()) > 8500.) { if (IsValid(It->Car) && !It->Car->bPlayer && !It->Car->bHitched && !It->Car->Sitter) It->Car->Destroy(); It->Destroy(); }
+		for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) if (It->bCop && !It->bKeep && !It->bPuppet && It->Mood == ADHPerson::Chase && FVector::Dist2D(It->GetActorLocation(), N->Where()) > 8500.) { if (IsValid(It->Car) && !It->Car->bPlayer && !It->Car->bHitched && !It->Car->Sitter) It->Car->Destroy(); It->Destroy(); }
 	}
 }
 /** A night in the cells: back at the yard, the truck beside him, some money lighter. */
