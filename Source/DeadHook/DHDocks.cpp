@@ -2,6 +2,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DHBank.h"
 #include "DHCar.h"
@@ -77,6 +78,7 @@ void ADHDocks::Build()
 	auto Solid = [&](USceneComponent* On, const FVector& P, const FVector& Z) { UBoxComponent* B = NewObject<UBoxComponent>(this); B->SetupAttachment(On); B->SetMobility(EComponentMobility::Movable); B->SetBoxExtent(FVector(Z.X, Z.Z, Z.Y) * 50.); B->SetCollisionProfileName(TEXT("BlockAll")); B->SetCollisionObjectType(ECC_WorldStatic); B->RegisterComponent(); B->SetWorldLocation(FVector(P.X, P.Z, P.Y) * 100.); return B; };
 	for (double X : { 47.8, 56.2 }) for (double Z : { 552., 597. }) Solid(Legs, FVector(X, 4., Z), FVector(1.1, 8., .8)); Solid(Legs, FVector(46.85, 13.35, 554.2), FVector(1.9, .1, 4.)); Solid(Legs, FVector(45.9, 13.9, 554.2), FVector(.06, 1.1, 4.)); Solid(Hull, FVector(-38., -.2, 611.5), FVector(100., 7., 18.2)); Solid(Hull, FVector(-78.5, 7.4, 611.5), FVector(13., 8., 14.)); ArmBox = Solid(RootComponent, FVector(66., .6, 532.2), FVector(10., 1.1, .2));
 	Freight.Add(ADHBox::Make(this, 0, FVector(5200., 56400., 0.), 0, 1.f)); Freight.Add(ADHBox::Make(this, 0, FVector(5200., 56400., 260.), 2, 1.f)); Freight.Add(ADHBox::Make(this, 0, FVector(6600., 57800., 0.), 1, 1.f)); Freight.Add(ADHBox::Make(this, 0, FVector(-1400., 58900., 0.), 4, 1.f)); Eye = NewObject<UCameraComponent>(this); Eye->SetupAttachment(RootComponent); Eye->SetMobility(EComponentMobility::Movable); Eye->RegisterComponent(); Eye->SetFieldOfView(70.f); Eye->SetAutoActivate(false); Eye->Deactivate();
+	for (const FVector2D& M : { FVector2D(-84., 17.), FVector2D(-40., 17.), FVector2D(0., 17.), FVector2D(44., 17.), FVector2D(-60., 62.), FVector2D(-8., 62.), FVector2D(46., 62.), FVector2D(98., 60.) }) { USpotLightComponent* L = NewObject<USpotLightComponent>(this); L->SetupAttachment(RootComponent); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(1300.f); L->SetLightColor(FLinearColor(1.f, .93f, .78f)); L->SetAttenuationRadius(3600.f); L->SetOuterConeAngle(68.f); L->SetInnerConeAngle(30.f); L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(.4f); L->MaxDrawDistance = 14000.f; L->MaxDistanceFadeRange = 2000.f; L->RegisterComponent(); L->SetWorldLocationAndRotation(FVector(M.X * 100., 53100. + M.Y * 100., 1215.), FRotator(-90., 0., 0.)); } // the masts
 	if (!S()->Times.Contains(TEXT("dock_clock"))) S()->Times.Add(TEXT("dock_clock"), PortFor); Stand(); Pose();
 }
 /** The rented one, where it was left. */

@@ -8,6 +8,7 @@
 #include "DHStory.h"
 #include "DHTown.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -33,11 +34,17 @@ FVector ADHRoofs::Top(bool bFar) const
 {
 	ADHTown* T1 = ADHTown::Get(this); const FVector Me = ADHCity::Get(this)->Nick()->Where() - FVector(0, 0, 88.); FVector B(0); double Bd = bFar ? -1. : 1e9; const FIntPoint K = ADHTown::CellOf(Me); const FTransform X = T1->Frame(K); for (const TArray<FVector>& P : T1->Climbs(K)) { const FVector Q = X.TransformPosition((P[0].Z > P.Last().Z ? P[0] : P.Last()) * 100.); if (Q.Z < 400.) continue; const double D = FVector::Dist(Q, Me); if (bFar && (FMath::Abs(Q.Z - Me.Z) > 130. || D > 5500.)) continue; if (bFar ? D > Bd : D < Bd) { Bd = D; B = Q; } } return B;
 }
-void ADHRoofs::Clear() { for (ADHPerson* P : Folk) if (IsValid(P) && P->Mood != ADHPerson::Held && P->Mood != ADHPerson::Stowed && P != Down) P->Destroy(); for (ADHPerson* P : Cops) if (IsValid(P) && P->Mood != ADHPerson::Held && P->Mood != ADHPerson::Stowed) P->Destroy(); Folk.Reset(); Cops.Reset(); Who.Reset(); }
+void ADHRoofs::Clear() { for (ADHPerson* P : Folk) if (IsValid(P) && P->Mood != ADHPerson::Held && P->Mood != ADHPerson::Stowed && P != Down) P->Destroy(); for (ADHPerson* P : Cops) if (IsValid(P) && P->Mood != ADHPerson::Held && P->Mood != ADHPerson::Stowed) P->Destroy(); Folk.Reset(); Cops.Reset(); Who.Reset(); for (USceneComponent* B : Bulbs) if (B) B->DestroyComponent(); Bulbs.Reset(); }
+void ADHRoofs::Bulb(const FVector& Foot)
+{
+	auto Put = [&](const TCHAR* Shape, const TCHAR* Mat, const FVector& At, const FVector& Size) { UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this); M->SetupAttachment(RootComponent); M->SetMobility(EComponentMobility::Movable); M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, Shape)); M->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, Mat)); M->SetCollisionProfileName(TEXT("NoCollision")); M->SetCastShadow(false); M->RegisterComponent(); M->SetWorldLocation(At); M->SetWorldScale3D(Size); Bulbs.Add(M); };
+	Put(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Game/Mat/I/K1441.K1441"), Foot + FVector(0, 0, 125.), FVector(.05, .05, 2.5)); Put(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Game/Mat/I/K848.K848"), Foot + FVector(0, 0, 256.), FVector(.09, .09, .13));
+	UPointLightComponent* L = NewObject<UPointLightComponent>(this); L->SetupAttachment(RootComponent); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(16.f); L->SetLightColor(FLinearColor(1.f, .74f, .46f)); L->SetAttenuationRadius(1500.f); L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(.5f); L->RegisterComponent(); L->SetWorldLocation(Foot + FVector(0, 0, 262.)); Bulbs.Add(L);
+}
 void ADHRoofs::Folks()
 {
 	ADHTown* T1 = ADHTown::Get(this); const FTransform X = T1->Frame(Cell); int32 Many = 0; for (const TArray<FVector>& P : T1->Climbs(Cell)) { const FVector Q = X.TransformPosition((P[0].Z > P.Last().Z ? P[0] : P.Last()) * 100.); if (Q.Z < 400. || Many >= 5 || FMath::FRand() < .35f || Folk.ContainsByPredicate([&](const TObjectPtr<ADHPerson>& O) { return FVector::Dist(O->GetActorLocation(), Q) < 900.; })) continue; FVector At; if (!Flat(Q, At)) continue; const FRoofKind& K = Kinds()[FMath::RandRange(0, 4)];
-		static const int32 Men[] = { 0, 2, 4, 5 }; const bool bTwo = !FCString::Strcmp(K.Kind, TEXT("couple")); ADHPerson* M = ADHPerson::Make(this, At + FVector(0, 0, 95.), FMath::FRandRange(0.f, 360.f), bTwo ? 3 : Men[FMath::RandRange(0, 3)]); if (!M) continue; M->bKeep = true; M->Mood = ADHPerson::Wait; M->GetCharacterMovement()->bCanWalkOffLedges = false; Folk.Add(M); Who.Add(M, { K.Kind, At }); Many++; if (bTwo) if (ADHPerson* O = ADHPerson::Make(this, At + M->GetActorForwardVector() * 110. + FVector(0, 0, 95.), M->GetActorRotation().Yaw + 180.f, 4)) { O->bKeep = true; O->Mood = ADHPerson::Wait; O->GetCharacterMovement()->bCanWalkOffLedges = false; Folk.Add(O); Who.Add(O, { TEXT("other"), At }); }
+		static const int32 Men[] = { 0, 2, 4, 5 }; const bool bTwo = !FCString::Strcmp(K.Kind, TEXT("couple")); ADHPerson* M = ADHPerson::Make(this, At + FVector(0, 0, 95.), FMath::FRandRange(0.f, 360.f), bTwo ? 3 : Men[FMath::RandRange(0, 3)]); if (!M) continue; Bulb(At + FVector(110., 70., 0.)); M->bKeep = true; M->Mood = ADHPerson::Wait; M->GetCharacterMovement()->bCanWalkOffLedges = false; Folk.Add(M); Who.Add(M, { K.Kind, At }); Many++; if (bTwo) if (ADHPerson* O = ADHPerson::Make(this, At + M->GetActorForwardVector() * 110. + FVector(0, 0, 95.), M->GetActorRotation().Yaw + 180.f, 4)) { O->bKeep = true; O->Mood = ADHPerson::Wait; O->GetCharacterMovement()->bCanWalkOffLedges = false; Folk.Add(O); Who.Add(O, { TEXT("other"), At }); }
 		if (!FCString::Strcmp(K.Kind, TEXT("sleeper"))) { M->DownFor = 1e6f; M->LayDown(At + FVector(0, 0, 40.)); M->DownFor = 1e6f; } } UE_LOG(LogTemp, Display, TEXT("ROOF %d people up here"), Folk.Num());
 }
 /** In front of him the roof ends: where to let somebody over, and where they would arrive. */
