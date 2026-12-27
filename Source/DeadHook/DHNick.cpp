@@ -2,6 +2,7 @@
 #include "DHCar.h"
 #include "DHCity.h"
 #include "DHDocks.h"
+#include "Kismet/GameplayStatics.h"
 #include "DHBadge.h"
 #include "DHDog.h"
 #include "DHKeep.h"
@@ -242,6 +243,25 @@ void ADHNick::Act(ADHCity* City, float& F, float& R, float& Gas, float& Stop, bo
 		else if (Stage == 10) { if (In > 6.) { const FString O = Y->Sheet.Foot; const bool bP = Pick(4); Next(*(O + (bP ? TEXT(" -> cuffs") : TEXT(" -> THEY RAN, or no page")))); } }
 		else if (Stage == 11) { if (In > 9.) { if (LastCar) { GetIn(LastCar); Car->Place(FVector(66000., 1200., 20.), FVector(0, 1, 0)); } Next(*FString::Printf(TEXT("%d riders"), LastCar ? LastCar->Riders.Num() : 0)); } }
 		else if (Stage == 12) { if (In > 4.) { const int32 Was = St->Cash; const FString O = Say(); Do(TEXT("Hand them")); Next(*FString::Printf(TEXT("%s $%d"), *O, St->Cash - Was)); Long = T + 2.; } }
+	}
+	else if (Script == TEXT("docks") && City) // the closed pier: in past the watchman, a container, three cars, doors, customs, thieves, the crane, the ship and the money
+	{
+		Long = 260.; SetTickableWhenPaused(true); ADHDocks* Dk = ADHDocks::Get(this); ADHStory* Y = ADHStory::Get(this); UDHState* Sx = UDHState::Get(this); UDHGarage* Gr = UDHGarage::Get(this); if (!Dk || !Y || !Sx || !Gr) return; Hp = 100.f; float& Ck = Sx->Times.FindOrAdd(TEXT("dock_clock")); auto Do = [&](const TCHAR* W) { TArray<FDHOffer> E, Fs; Offers(E, Fs); E.Append(Fs); for (const FDHOffer& O : E) if (O.Text.StartsWith(W)) { O.Do(); return true; } return false; };
+		auto Buy = [&](const TCHAR* W) { bool bDid = false; FString L; for (int32 I = 0; I < Y->Sheet.Rows.Num(); I++) { L += Y->Sheet.Rows[I].Left + TEXT(" = ") + Y->Sheet.Rows[I].Right + TEXT(" / "); if (!bDid && Y->Sheet.Rows[I].bOn && Y->Sheet.Rows[I].Left.StartsWith(W)) { const TFunction<void()> Fn = Y->Sheet.Rows[I].Do; UE_LOG(LogTemp, Display, TEXT("DOCK picks %s"), *Y->Sheet.Rows[I].Left); Fn(); bDid = true; break; } } if (!bDid) UE_LOG(LogTemp, Display, TEXT("DOCK NO ROW %s in %s"), W, *L); Gr->Page.Reset(); UGameplayStatics::SetGamePaused(this, false); return bDid; };
+		if (Stage == 0) { if (T > 2.) { Ck = 840.f; Put(FVector(6600., 52700., 110.), 90.f); Next(TEXT("at the gate")); } }
+		else if (Stage == 1) { if (In > 4.) Next(Do(TEXT("Pay the watchman")) ? *FString::Printf(TEXT("paid, allowed %d, arm %.1f"), Dk->Allowed(), Dk->Arm) : TEXT("NO WATCHMAN")); }
+		else if (Stage == 2) { if (In > 2.) { Put(ADHDocks::Desk() + FVector(0, 0, 95.), 0.f); Next(*FString::Printf(TEXT("arm %.1f, to the office"), Dk->Arm)); } }
+		else if (Stage == 3) { if (In > 2.) { const bool bA = Do(TEXT("Pier office")), bB = bA && Buy(TEXT("A container for 3")); Next(*FString::Printf(TEXT("office %d bought %d row %d"), bA, bB, Dk->K(TEXT("row")))); } }
+		else if (Stage == 4 || Stage == 5 || Stage == 6) { if (In > 3.) { const FString K = Dk->Wants()[Stage - 4]; if (!IsValid(Dk->Rented)) { Next(TEXT("NO CONTAINER")); return; } const FVector P = Dk->Rented->GetActorLocation() + FVector(0, (Stage - 5) * -20., 20.); ADHCar* V = City->Spawn(K, FVector2D(P) * .01, FVector2D(0, 1), false, FLinearColor::Black); V->bStolen = true; Next(*FString::Printf(TEXT("%s in, %d strapped before it"), *K, Sx->Shipment.Num())); } }
+		else if (Stage == 7) { if (In > 3.) { for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (FVector::Dist2D(It->GetActorLocation(), Dk->Rented->GetActorLocation()) < 3000.) UE_LOG(LogTemp, Display, TEXT("DOCK car %s at %s box %s holds %d in %.1f hitched %d hp %.0f speed %.2f sitter %d"), *It->Kind, *It->GetActorLocation().ToCompactString(), *Dk->Rented->GetActorLocation().ToCompactString(), Dk->Rented->Holds(It->GetActorLocation()), Dk->Rented->In(It->GetActorLocation()).Y, It->bHitched, It->Hp, It->Speed, It->Sitter != nullptr); Put(Dk->Rented->Mouth(2.) + FVector(0, 0, 100.), 90.f); Next(*FString::Printf(TEXT("%d of %d strapped"), Sx->Shipment.Num(), Dk->K(TEXT("size")))); } }
+		else if (Stage == 8) { if (In > 1.) Next(Do(TEXT("Close the doors")) ? TEXT("doors closed") : TEXT("NO DOORS")); }
+		else if (Stage == 9) { if (In > 3.) { Ck = 840.f - 480.f + 2.f; Next(*FString::Printf(TEXT("customs soon, doors %.1f"), Dk->Rented->Now)); } }
+		else if (Stage == 10) { if (In > 8.) { Put(Dk->Rented->Mouth(14.) + FVector(900., 0, 100.), 90.f); Next(*FString::Printf(TEXT("customs done %d, %d cars left"), Dk->K(TEXT("checked")), Sx->Shipment.Num())); } }
+		else if (Stage == 11) { if (In > 4.) { int32 N = 0; for (ADHPerson* B : Dk->Bad) if (IsValid(B)) { N++; B->Hurt(300.f, FVector(1., 0, 0)); } Next(*FString::Printf(TEXT("%d thieves knocked down"), N)); } }
+		else if (Stage == 12) { if (In > 4.) { City->Heat = 0.f; Put(ADHDocks::Desk() + FVector(0, 0, 95.), 0.f); Ck = 47.f; Next(*FString::Printf(TEXT("theft %.0f, %d cars left"), Dk->Theft, Sx->Shipment.Num())); } }
+		else if (Stage == 13) { if (In > 3. && Do(TEXT("Pier office"))) { FString L; for (const auto& R : Y->Sheet.Rows) L += R.Left + TEXT(" = ") + R.Right + TEXT(" / "); Gr->Page.Reset(); UGameplayStatics::SetGamePaused(this, false); Next(*L); } else if (In > 6.) Next(TEXT("NO OFFICE")); }
+		else if (Stage == 14) { if (Dk->K(TEXT("row")) == 3 || (IsValid(Dk->Rented) && Dk->Rented->GetActorLocation().Z > 300. && !Dk->Working()) || In > 42.) { Next(*FString::Printf(TEXT("on board %d at %s"), Dk->K(TEXT("row")), IsValid(Dk->Rented) ? *Dk->Rented->GetActorLocation().ToCompactString() : TEXT("-"))); Ck = FMath::Min(Ck, 5.f); Pressed = 0.f; } }
+		else if (Stage == 15) { if (In > 9.) { Next(*FString::Printf(TEXT("sailed, money %d, sent %d, ship at %.0f"), Sx->Cash, Dk->K(TEXT("sent")), Dk->ShipX)); Long = T + 1.; } }
 	}
 	else if ((Script == TEXT("sharea") || Script == TEXT("shareb")) && City) // two games: the same cars and people in both, then the second one takes a car, hits somebody, carries him off and does the first one's work
 	{

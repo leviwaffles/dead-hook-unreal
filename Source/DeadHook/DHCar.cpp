@@ -26,7 +26,7 @@ static UStaticMeshComponent* Piece(ADHCar* Car, FName Name, USceneComponent* On)
 
 ADHCar::ADHCar()
 {
-	PrimaryActorTick.bCanEverTick = true; PrimaryActorTick.TickGroup = TG_PrePhysics; AutoPossessAI = EAutoPossessAI::Disabled;
+	PrimaryActorTick.bCanEverTick = true; PrimaryActorTick.TickGroup = TG_PrePhysics; AutoPossessAI = EAutoPossessAI::Disabled; SpawnCollisionHandlingMethod = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Hull = CreateDefaultSubobject<UBoxComponent>(TEXT("Hull")); RootComponent = Hull; Hull->SetCollisionProfileName(TEXT("PhysicsActor")); Hull->SetMobility(EComponentMobility::Movable);
 	Cabin = CreateDefaultSubobject<UBoxComponent>(TEXT("Cabin")); Cabin->SetupAttachment(Hull); Cabin->SetCollisionProfileName(TEXT("PhysicsActor"));
 	Visual = CreateDefaultSubobject<USceneComponent>(TEXT("Visual")); Visual->SetupAttachment(Hull); Visual->SetRelativeRotation(FRotator(0., 90., 0.));
