@@ -11,4 +11,6 @@ class UDHTools : public UBlueprintFunctionLibrary
 public:
 	/** Sets every material and the collision kind in one go. The editor's own calls rebuild the whole mesh after each change. True when something changed. */
 	UFUNCTION(BlueprintCallable, Category = "Dead Hook") static bool Dress(UStaticMesh* Mesh, const TArray<UMaterialInterface*>& Materials, bool bExactCollision);
+	/** Bones keep the length each person has; only the hips follow the animation, scaled. */
+	UFUNCTION(BlueprintCallable, Category = "Dead Hook") static int32 KeepBones(class USkeleton* Skeleton);
 };

@@ -49,6 +49,24 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Car") TArray<TObjectPtr<USpotLightComponent>> Heads;
 	UPROPERTY(VisibleAnywhere, Category = "Car") TObjectPtr<UPointLightComponent> Tail;
 
+	/** Takes everything about a kind of car from Content/Data/cars.json. */
+	UFUNCTION(BlueprintCallable, Category = "Car") void Configure(const FString& What, FLinearColor Colour, float HowOld, float HowDirty, bool bLaw);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car") bool bPolice = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car") float Mass = 1680.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car") float Push = 11200.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car") float Top = 60.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car") int32 Pay = 300;
+	/** The gear on its back, for the tow truck. */
+	UPROPERTY() TObjectPtr<class UDHTow> Gear;
+	/** Whoever sits at the wheel and isn't the player. */
+	UPROPERTY() TObjectPtr<class ADHPerson> Sitter;
+	bool bPlayer = false, bHitched = false, bStolen = false, bSiren = false, bPaid = false; float Knock = 0.f;
+	/** A place in the car's old space, in the world. */
+	FVector OnGround(const FVector& P) const { return GetActorTransform().TransformPosition(Spot(P)); }
+	void SetGround(const FVector& G, const FQuat& Q); void SetHitched(bool bOn); void Roll(float Angle, bool bAll, bool bBack); void BeaconGlow(float G); void SetSitter(ADHPerson* P);
+	/** The most the front wheels turn at this speed. */
+	float Lock() const; void Freeze(bool bOn);
+
 	float Throttle = 0.f, Brake = 0.f, Steer = 0.f; bool bHandbrake = false, bDriven = false;
 	/** Forward speed in metres a second. */
 	float Speed = 0.f;
@@ -57,6 +75,8 @@ public:
 private:
 	double HullZ() const { return ((Belt + Rock) * .5 + .05) * 100.; }
 	void Show(); void Lamps(float BrakeNow); void Drive(float Dt);
-	float SteerNow = 0.f, Mass = 1680.f, Push = 11200.f, Top = 60.f, Spin[4] = {}, Comp[4] = { .14f, .14f, .14f, .14f }, Turn[4] = {}, Path = 0.f; FVector LastV = FVector(0); int32 Idle = 0;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HeadMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> TailMat;
+	float SteerNow = 0.f, Clock = 0.f, SirenAt = 0.f, Spin[4] = {}, Comp[4] = { .14f, .14f, .14f, .14f }, Turn[4] = {}, Path = 0.f; FVector LastV = FVector(0); int32 Idle = 0;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HeadMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> TailMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BeaconMat;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BarMats; UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> BarLights; UPROPERTY() TObjectPtr<class UAudioComponent> Engine; UPROPERTY() TObjectPtr<class UAudioComponent> Siren; UPROPERTY() TObjectPtr<class UAudioComponent> Skid;
+	void PoliceKit(); void Sounds(float Dt); float Slip = 0.f;
 };

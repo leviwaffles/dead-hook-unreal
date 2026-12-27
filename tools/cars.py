@@ -1,6 +1,6 @@
 """Cars for the import: fix the glb names so every car keeps its own; also the rain mesh.  Writes .cache/import/cars/*.glb and cars.json"""
 import json, struct, numpy as np, os
-G = '../DeadHook/assets/cars/'; O = '.cache/import/cars/'; D = json.load(open(G + 'cars.json')); KINDS = ['tow', 'sedan', 'compact', 'wagon', 'van', 'coupe', 'luxury', 'pickup', 'hatch']
+G = '../DeadHook/assets/cars/'; O = '.cache/import/cars/'; D = json.load(open(G + 'cars.json')); KINDS = ['tow', 'sedan', 'compact', 'wagon', 'van', 'coupe', 'luxury', 'pickup', 'hatch', 'interceptor', 'euro', 'suv', 'minivan']
 def write(p, g, b):
     j = json.dumps(g).encode(); j += b' ' * (-len(j) % 4); b += b'\0' * (-len(b) % 4); open(p, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(b)) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(b), b'BIN\0') + b)
 for k in KINDS:
@@ -9,7 +9,13 @@ for k in KINDS:
         x['name'] = '%s_%s' % (k, x['name']); x.pop('translation', None); x.pop('rotation', None)
         if 'mesh' in x: g['meshes'][x['mesh']]['name'] = x['name']
     write(O + k + '.glb', g, b)
-json.dump({k: D[k] for k in KINDS}, open(O + 'cars.json', 'w'))
+import re
+spec = {}
+for l in open('../DeadHook/scripts/cars/car_specs.gd', encoding='utf8'):
+    m = re.match(r'\s*"(\w+)": (\{"name".*\}),?\s*$', l)
+    if m: spec[m[1]] = json.loads(m[2])
+for k in KINDS: D[k]['spec'] = spec[k]
+os.makedirs('Content/Data', exist_ok=True); json.dump({k: D[k] for k in KINDS}, open('Content/Data/cars.json', 'w')); json.dump({k: D[k] for k in KINDS}, open(O + 'cars.json', 'w'))
 # rain: one quad a drop; uv0 = corner, uv1 and uv2 = where in the box, how fast
 N = 7000; r = np.random.default_rng(5); s = r.random((N, 4), dtype='f4'); q = np.array([[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]], 'f4')
 pos = np.zeros((N, 4, 3), 'f4'); pos[:] = s[:, None, :3] * 4 - 2; pos[:, :, :2] += q * .1; uv = np.broadcast_to(q + .5, (N, 4, 2)); u1 = np.broadcast_to(s[:, None, :2], (N, 4, 2)); u2 = np.broadcast_to(s[:, None, 2:], (N, 4, 2)); nr = np.zeros((N, 4, 3), 'f4'); nr[..., 1] = 1

@@ -1,6 +1,6 @@
 """Talk to the running editor's connector.  ue.py list | ue.py describe <toolset>.. | ue.py call <toolset> <tool> '<json>'"""
 import json, sys, os, time, urllib.request
-URL = 'http://127.0.0.1:%s/mcp' % os.environ.get('PORT', '8000')
+URL = 'http://127.0.0.1:%s/mcp' % os.environ.get('PORT', '8017')
 class Unreal:
     def __init__(s):
         s.sid = None; s.n = 0

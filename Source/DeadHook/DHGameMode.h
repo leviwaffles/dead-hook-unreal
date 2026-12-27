@@ -13,6 +13,6 @@ public:
 	virtual void Tick(float Dt) override;
 private:
 	struct FShot { FString Name; FVector At; FRotator Look; float Fov; };
-	TArray<FShot> Shots; int32 Now = -1; int32 Frames = 0; int32 Settle = 150; FString Folder; double Since = 0.; int32 Counted = 0;
+	TArray<FShot> Shots; int32 Now = -1; int32 Waits = 0, Frames = 0; int32 Settle = 150; FString Folder; double Since = 0.; int32 Counted = 0;
 	UPROPERTY() TObjectPtr<class ACameraActor> Cam;
 };

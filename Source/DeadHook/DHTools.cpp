@@ -1,4 +1,5 @@
 #include "DHTools.h"
+#include "Animation/Skeleton.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -13,4 +14,15 @@ bool UDHTools::Dress(UStaticMesh* Mesh, const TArray<UMaterialInterface*>& Mater
 	if (Body && Body->CollisionTraceFlag != Want) { Body->CollisionTraceFlag = Want; bChanged = true; }
 	if (bChanged) Mesh->MarkPackageDirty();
 	return bChanged;
+}
+
+int32 UDHTools::KeepBones(USkeleton* S)
+{
+	int32 N = 0;
+#if WITH_EDITOR
+	if (!S) return 0; const FReferenceSkeleton& R = S->GetReferenceSkeleton(); N = R.GetNum();
+	for (int32 I = 0; I < N; I++) { const FString B = R.GetBoneName(I).ToString(); S->SetBoneTranslationRetargetingMode(I, I == 0 || B.EndsWith(TEXT("Pelvis")) || B == TEXT("Bip01") ? EBoneTranslationRetargetingMode::AnimationScaled : EBoneTranslationRetargetingMode::Skeleton); }
+	S->MarkPackageDirty();
+#endif
+	return N;
 }

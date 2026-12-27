@@ -1,6 +1,7 @@
 #include "DHGameMode.h"
 #include "DHHud.h"
 #include "DHNick.h"
+#include "DHTown.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -35,6 +36,7 @@ void ADHGameMode::Tick(float Dt)
 		if (++Now >= Shots.Num()) { UKismetSystemLibrary::QuitGame(this, PC, EQuitPreference::Quit, true); Cam = nullptr; return; }
 		Cam->SetActorLocationAndRotation(Shots[Now].At, Shots[Now].Look); Cam->GetCameraComponent()->SetFieldOfView(Shots[Now].Fov); PC->SetViewTarget(Cam); Frames = 0; Since = 0.; Counted = 0;
 	}
+	if (ADHTown* T = ADHTown::Get(this)) if (Frames > 0 && Frames < 5 && !T->Settled() && ++Waits < 3000) return; Waits = 0;
 	if (++Frames == Settle) FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, Shots[Now].Name + TEXT(".png")), false, false);
 	if (Frames == Settle - 12 && FParse::Param(FCommandLine::Get(), TEXT("Profile"))) UKismetSystemLibrary::ExecuteConsoleCommand(this, TEXT("ProfileGPU"));
 	if (Frames > Settle / 2 && Frames < Settle) { Since += FApp::GetDeltaTime(); Counted++; }

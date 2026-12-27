@@ -47,6 +47,7 @@ def whole(mi, over=(), all_=-1):
 place = {'static': [], 'multi': []}; cut = {}
 tri = lambda mi: sum((s.get('ni') or s['n']) // 3 for s in S['meshes'][mi]['surfaces'])
 for q in S['instances']:
+    if not S['meshes'][q['mesh']]['surfaces']: continue
     if q['name'] == 'skyline' or any(S['materials'][s['mat']]['shader'] == 'skyline.gdshader' for s in S['meshes'][q['mesh']]['surfaces'] if s['mat'] >= 0): continue
     ext = max(np.ptp(np.concatenate([surf(s)[0] for s in S['meshes'][q['mesh']]['surfaces']]), axis=0)[[0, 2]])
     if ext > 30 and q['all'] < 0:
@@ -56,7 +57,8 @@ for q in S['instances']:
             for c, parts in split(q['mesh'], q['over']).items(): n = 'SC_%02d_%s_%s' % (len(cut), str(c[0]).replace('-', 'm'), str(c[1]).replace('-', 'm')); add(n, parts); cut[key].append(n)
         for n in cut[key]: place['static'].append({'mesh': n, 'xf': q['xf'], 'tag': q['name']})
     else: place['static'].append({'mesh': whole(q['mesh'], q['over'], q['all']), 'xf': q['xf'], 'tag': q['name']})
-for q in S['multi']: place['multi'].append({'mesh': whole(q['mesh'], (), q['all']), 'rows': q['rows']})
+for q in S['multi']:
+  if S['meshes'][q['mesh']]['surfaces']: place['multi'].append({'mesh': whole(q['mesh'], (), q['all']), 'rows': q['rows']})
 J['buffers'] = [{'byteLength': len(blob)}]; js = json.dumps(J).encode(); js += b' ' * (-len(js) % 4); blob.extend(b'\0' * (-len(blob) % 4))
 open(OUT + '/Street.glb', 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(blob)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(blob), b'BIN\0') + bytes(blob))
 # textures

@@ -103,17 +103,19 @@ def rain():
     v = b.e(U.MaterialExpressionVertexInterpolator); MEL.connect_material_expressions(x, 'Fade', v, '')
     o = b.custom('return A * (1. - abs(UV0.x * 2. - 1.)) * smoothstep(0., .3, UV0.y) * smoothstep(1., .6, UV0.y) * Strength;', dict(A=v, UV0=uv[0], Strength=b.f('strength', 1.1)), [], F1)
     b.out(x, '', MP.MP_WORLD_POSITION_OFFSET); b.out(o, '', MP.MP_OPACITY); b.out(b.c('tint', (.9, .93, 1.)), '', MP.MP_BASE_COLOR); b.out(b.f('rough', 1.), '', MP.MP_ROUGHNESS); b.out(b.c('floor', (.05, .055, .06)), '', MP.MP_EMISSIVE_COLOR); return b.done()
-def cloth():
-    b = B('M_Cloth'); uv = b.e(U.MaterialExpressionTextureCoordinate); c = b.tsam('t_c', 'T_leather_c', uv); n = b.tsam('t_n', 'T_brickRed_n', uv)
+def cloth(cut=False):
+    b = B('M_ClothCut' if cut else 'M_Cloth'); uv = b.e(U.MaterialExpressionTextureCoordinate); c = b.tsam('t_c', 'T_leather_c', uv); n = b.tsam('t_n', 'T_brickRed_n', uv)
     x = b.custom('float3 c = Tex.rgb * Tint.rgb; float up = saturate(WN.z); c *= lerp(1., .62, Wet * (.45 + .55 * up) * Cloth); Rough = lerp(RoughV, .38, Wet * (.25 + .6 * up)); float2 q = (Nm.xy * 2. - 1.) * HasN; Nrm = normalize(float3(q.x, -q.y, sqrt(max(.05, 1. - dot(q, q))))); return c;', dict(Tex=(c, 'RGB'), Nm=(n, 'RGB'), Tint=b.c('tint', (1, 1, 1)), WN=b.e(U.MaterialExpressionVertexNormalWS), Wet=b.f('Wet', 1.), Cloth=b.f('cloth', 1.), RoughV=b.f('rough', .8), HasN=b.f('has_n', 1.)), [('Rough', F1), ('Nrm', F3)])
-    b.out(x, '', MP.MP_BASE_COLOR); b.out(x, 'Rough', MP.MP_ROUGHNESS); b.out(x, 'Nrm', MP.MP_NORMAL); return b.done((US.MATUSAGE_SKELETAL_MESH,))
+    b.out(x, '', MP.MP_BASE_COLOR); b.out(x, 'Rough', MP.MP_ROUGHNESS); b.out(x, 'Nrm', MP.MP_NORMAL)
+    if cut: b.m.set_editor_property('blend_mode', U.BlendMode.BLEND_MASKED); b.m.set_editor_property('two_sided', True); b.out(c, 'A', MP.MP_OPACITY_MASK)
+    return b.done((US.MATUSAGE_SKELETAL_MESH,))
 def decal():
     b = B('M_Decal'); b.m.set_editor_property('material_domain', U.MaterialDomain.MD_DEFERRED_DECAL); b.m.set_editor_property('blend_mode', U.BlendMode.BLEND_TRANSLUCENT); t = b.tsam('t_c', 'T_leak_0')
     x = b.custom('Op = Tex.a * Tint.a; return Tex.rgb * Tint.rgb;', dict(Tex=(t, 'RGBA'), Tint=(b.c('tint', (1, 1, 1, 1)), 'RGBA')), [('Op', F1)]); b.out(x, '', MP.MP_BASE_COLOR); b.out(x, 'Op', MP.MP_OPACITY); b.out(b.f('rough', .55), '', MP.MP_ROUGHNESS); return b.done()
-M = {'surface': surface, 'road': lambda: ground(0), 'paint': lambda: ground(1), 'window': window, 'std': lambda: std('solid'), 'mask': lambda: std('mask'), 'clear': lambda: std('clear'), 'decal': decal, 'carpaint': carpaint, 'rain': rain, 'cloth': cloth, 'carpart': carpart, 'carglass': lambda: carpart('glass')}
+M = {'surface': surface, 'road': lambda: ground(0), 'paint': lambda: ground(1), 'window': window, 'std': lambda: std('solid'), 'mask': lambda: std('mask'), 'clear': lambda: std('clear'), 'decal': decal, 'carpaint': carpaint, 'rain': rain, 'cloth': cloth, 'clothcut': lambda: cloth(True), 'carpart': carpart, 'carglass': lambda: carpart('glass')}
 made = {k: f() for k, f in M.items() if not only or k in only}
 path = {'surface': 'M_Surface', 'road': 'M_Road', 'paint': 'M_RoadPaint', 'window': 'M_Window', 'std': 'M_Std', 'mask': 'M_StdMask', 'clear': 'M_StdClear', 'decal': 'M_Decal'}
-P = json.load(open(D + 'place.json')); n = 0
+CITY = 'city' in only; P = json.load(open(D + ('city_mats.json' if CITY else 'place.json'))); n = 0
 def inst(name, parent, sc={}, ve={}, te={}, folder='/Game/Mat/I'):
     p = folder + '/' + name; i = EAL.load_asset(p) if EAL.does_asset_exist(p) else AT.create_asset(name, folder, U.MaterialInstanceConstant, U.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(i, EAL.load_asset('/Game/Mat/' + parent))
@@ -122,16 +124,18 @@ def inst(name, parent, sc={}, ve={}, te={}, folder='/Game/Mat/I'):
     for k, v in te.items():
         if v: MEL.set_material_instance_texture_parameter_value(i, k, v)
     return i
-if not only or 'inst' in only:
+if not only or 'inst' in only or CITY:
     for k, m in P['materials'].items():
-        q = m['params'] if 'params' in m else {}; s = m['shader']; nm = 'M%s_I' % k; T = lambda a: tex((q.get(a) or {}).get('tex'))
+        q = m['params'] if 'params' in m else {}; s = m['shader']; nm = ('K%s' if CITY else 'M%s_I') % k; T = lambda a: tex((q.get(a) or {}).get('tex'))
         if s == 'surface.gdshader': inst(nm, 'M_Surface', {a: float(q[a]) for a in ('scale', 'desat', 'normal_power', 'rough_mul', 'metal', 'grime', 'expose') if a in q}, {'tint': lin(q['tint'])} if 'tint' in q else {}, {a: T(a) for a in ('t_c', 't_n', 't_r')})
         elif s == 'ground.gdshader': inst(nm, 'M_RoadPaint' if q.get('paint') else 'M_Road', {}, {'paint_color': lin(q['paint_color'])} if 'paint_color' in q else {})
         elif s == 'window.gdshader': inst(nm, 'M_Window')
         elif s == 'standard':
             tc = T('t_c'); al = q['alpha']; par = 'M_Std' if al == 0 else 'M_StdMask' if al in (2, 3, 4) and tc else 'M_StdClear'
             inst(nm, par, dict(opacity=q['albedo'][3], energy=float(q['energy']) if q.get('emit') else 0., rough=q['rough'], metal=q['metal'], has_c=1. if tc else 0., has_r=1. if T('t_r') else 0., has_n=1. if T('t_n') and tc else 0., has_v=1. if q.get('vcol') else 0.), {'albedo': lin(q['albedo']), 'emit': lin(q['emit']) if q.get('emit') else [0, 0, 0]}, {'t_c': tc, 't_a': tc, 't_r': T('t_r'), 't_n': T('t_n')})
+        elif s == 'harbor.gdshader': inst(nm, 'M_Std', dict(rough=.1, metal=0., energy=0.), {'albedo': [.004, .007, .009]})
+        elif s == 'monitor.gdshader': inst(nm, 'M_Std', dict(rough=.4, metal=0., energy=.6), {'albedo': [.01, .012, .015], 'emit': [.10, .13, .16]})
         else: continue
         n += 1
-    for t in {d['tex']['tex'] for d in P['decals']}: inst('D_' + t, 'M_Decal', {}, {}, {'t_c': tex(t)})
+    for t in (P['decals'] if CITY else {d['tex']['tex'] for d in P['decals']}): inst('D_' + t, 'M_Decal', {}, {}, {'t_c': tex(t)})
 EAL.save_directory('/Game/Mat', False, True); R = {'made': list(made), 'instances': n}

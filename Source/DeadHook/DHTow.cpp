@@ -1,0 +1,125 @@
+#include "DHTow.h"
+#include "DHCar.h"
+#include "DHCity.h"
+#include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+
+static float Toward(float V, float To, float By) { return FMath::Abs(To - V) <= By ? To : V + FMath::Sign(To - V) * By; }
+static float Ease(float X) { return FMath::SmoothStep(0.f, 1.f, X); }
+/** From the car's old space (x right, y up, z back, metres) to where its meshes hang. */
+static FVector In(double X, double Y, double Z) { return FVector(X, Z, Y) * 100.; }
+static FVector In(const FVector& P) { return In(P.X, P.Y, P.Z); }
+
+UDHTow::UDHTow() { PrimaryComponentTick.bCanEverTick = true; PrimaryComponentTick.TickGroup = TG_PostPhysics; }
+
+UStaticMeshComponent* UDHTow::Part(const TCHAR* Name, USceneComponent* On)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Truck); C->SetupAttachment(On); C->SetCollisionProfileName(TEXT("NoCollision")); C->RegisterComponent(); C->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/rig_%s.rig_%s"), Name, Name))); Parts.Add(C); return C;
+}
+
+void UDHTow::BeginPlay()
+{
+	Super::BeginPlay(); Truck = Cast<ADHCar>(GetOwner()); USceneComponent* V = Truck->Visual; const double Back = Truck->Size.X * .5;
+	Part(TEXT("slide"), V)->SetRelativeLocation(In(0, 0, Back)); Part(TEXT("carriage"), V); Part(TEXT("arm"), V); UStaticMeshComponent* Head = Part(TEXT("head"), V); // 0 1 2 3
+	for (int32 I = 0; I < 2; I++) { UStaticMeshComponent* S = Part(I ? TEXT("sider") : TEXT("sidel"), Head); Part(TEXT("finger"), S)->SetRelativeLocation(In(0, 0, .62)); Part(TEXT("hook"), V); Part(TEXT("cable"), V); } // 4 5 6 7, 8 9 10 11
+	Beacon = NewObject<UPointLightComponent>(Truck); Beacon->SetupAttachment(V); Beacon->RegisterComponent(); Beacon->SetIntensityUnits(ELightUnits::Candelas); Beacon->SetLightColor(FLinearColor(1.f, .26f, .01f)); Beacon->SetAttenuationRadius(1300.f); Beacon->SetCastShadows(false); Beacon->SetVisibility(false); Draw(0.f);
+}
+
+FVector UDHTow::Hook() const { return Truck->OnGround(FVector(0., 0., Truck->Size.X * .5 + .55)); }
+
+ADHCar* UDHTow::Candidate(float& WhichEnd) const
+{
+	ADHCar* Best = nullptr; double Gap = 300.; const FVector H = Hook();
+	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It)
+	{
+		if (*It == Truck || It->bHitched || It->Sitter || It->bDriven || It->GetVelocity().Size() > 100.) continue;
+		for (float S : { -1.f, 1.f }) { const double D = FVector::Dist2D(H, It->OnGround(FVector(0., 0., S * It->Size.X * .5))); if (D < Gap) { Gap = D; Best = *It; WhichEnd = S; } }
+	}
+	return Best;
+}
+
+FString UDHTow::Offer()
+{
+	if (Busy()) return FString(); const bool bStill = FMath::Abs(Truck->Speed) < 1.6f; if (Step == Held) return bStill ? TEXT("F   Let the car down") : TEXT("");
+	float E; return (Step == Rest || Step == Away) && bStill && Candidate(E) ? TEXT("F   Hook it up") : TEXT("");
+}
+
+void UDHTow::Use()
+{
+	if (Busy()) return; const bool bStill = FMath::Abs(Truck->Speed) < 1.6f;
+	if (Step == Held) { if (bStill) Step = Lower; else Release(); return; }
+	float E = -1.f; if (ADHCar* C = bStill && (Step == Rest || Step == Away) ? Candidate(E) : nullptr) Attach(C, E);
+}
+
+void UDHTow::Attach(ADHCar* C, float WhichEnd)
+{
+	Load = C; End = WhichEnd; C->SetHitched(true); Axle = C->OnGround(FVector(0., 0., End < 0.f ? C->Axles.Y : C->Axles.X)); StartAt = C->OnGround(FVector(0)); StartTurn = C->GetActorQuat();
+	Haul = .7f + FMath::Clamp(float(FVector::Dist2D(Hook(), C->OnGround(FVector(0., 0., End * C->Size.X * .5)))) * .01f, 0.f, 3.5f) * .4f; Out = Hauled = Low = Under = Raise = 0.f; Claw = 1.f; Step = Reach;
+	ADHCity* City = ADHCity::Get(this); if (City) City->Sound(TEXT("chain"), Hook(), .8f);
+	if (!C->bStolen) { C->bStolen = true; if (City) City->Crime(.5f, C->GetActorLocation(), TEXT("Somebody saw you take it")); }
+}
+
+void UDHTow::Release()
+{
+	ADHCar* C = Load; Load = nullptr; Step = Away; if (!IsValid(C)) return;
+	C->SetHitched(false); C->Hull->SetPhysicsLinearVelocity(Truck->GetVelocity() * .94); if (ADHCity* City = ADHCity::Get(this)) { City->Sound(TEXT("clank"), C->GetActorLocation(), .8f); City->Dropped(C); }
+}
+
+/** One end on the gear, raised by up to 34 cm, the other axle trailing on the road. */
+void UDHTow::Pose(float Up, FVector& Ground, FQuat& Turn)
+{
+	const double Free = (End < 0.f ? Load->Axles.Y : Load->Axles.X), Arm = FMath::Abs(End * Load->Size.X * .5 - Free) * 100.; const FVector At = Hook(); FVector Back = -Truck->GetActorForwardVector(); Back.Z = 0.; Back.Normalize(); FVector D = Axle - At; D.Z = 0.; if (D.Size() < 10.) D = Back; D.Normalize();
+	const double Fold = FMath::Clamp(FMath::Atan2(Back.X * D.Y - Back.Y * D.X, Back | D), -1.25, 1.25); D = Back.RotateAngleAxis(FMath::RadiansToDegrees(Fold), FVector::UpVector); FVector A = At + D * Arm; A.Z = Truck->OnGround(FVector(0)).Z;
+	FHitResult H; if (GetWorld()->LineTraceSingleByObjectType(H, A + FVector(0, 0, 70.), A - FVector(0, 0, 90.), FCollisionObjectQueryParams(ECC_WorldStatic))) A.Z = FMath::Lerp(Axle.Z, H.Location.Z, .3);
+	Axle = A; const FVector F = End < 0.f ? -D : D; Turn = FRotator(FMath::RadiansToDegrees(FMath::Asin(34. * Up / Arm)) * (End < 0.f ? 1. : -1.), FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)), 0.).Quaternion(); Ground = Axle - Turn.RotateVector(FVector(-Free * 100., 0., 0.));
+}
+
+void UDHTow::TickComponent(float Dt, ELevelTick Type, FActorComponentTickFunction* F)
+{
+	Super::TickComponent(Dt, Type, F); if (!Truck) return; Clock += Dt; ADHCity* City = ADHCity::Get(this); auto Knock = [&](float P) { if (City) City->Sound(TEXT("clank"), Hook(), 1.f, P); };
+	if (Step != Rest && Step != Away && !IsValid(Load)) { Load = nullptr; Step = Away; }
+	float T = Dt; if (Load) T *= FMath::Clamp(4200.f / Load->Mass, .45f, 1.f);
+	switch (Step)
+	{
+	case Rest: break;
+	case Away: Claw = Toward(Claw, Under > .3f ? 0.f : 1.f, T * 4.f); Out = Toward(Out, 0.f, T * 1.4f); Raise = Toward(Raise, 0.f, T * 2.f); Under = Toward(Under, 0.f, T * 2.2f); if (Under == 0.f) Low = Toward(Low, 0.f, T * 1.3f); if (Low + Out == 0.f && Claw == 1.f) { Step = Rest; Knock(1.3f); } break;
+	case Reach: Out = Toward(Out, 1.f, T / .95f); Low = Toward(Low, 1.f, T / 1.2f); if (Out == 1.f) { Knock(1.f); Step = Pull; if (City) City->Sound(TEXT("winch"), Hook(), .8f); } break;
+	case Pull: Hauled = Toward(Hauled, 1.f, T / Haul); Low = Toward(Low, 1.f, T); Claw = Toward(Claw, 0.f, T * 3.f); if (Hauled == 1.f && Low == 1.f) Step = Grab; break;
+	case Grab: Under = Toward(Under, 1.f, T / .75f); if (Under == 1.f) { Claw = Toward(Claw, 1.f, T / .35f); if (Claw == 1.f) { Knock(.85f); Step = Lift; } } break;
+	case Lift: Raise = Toward(Raise, 1.f, T / 1.2f); if (Raise == 1.f) { Knock(.7f); Step = Held; } break;
+	case Held: break;
+	case Lower: Raise = Toward(Raise, 0.f, T / .75f); if (Raise == 0.f) Release(); break;
+	}
+	if (Load && Step != Reach)
+	{
+		FVector G; FQuat Q; const FVector Was = Axle; Pose(Ease(Raise), G, Q); if (Step == Pull) { const float E = Ease(Hauled); G = FMath::Lerp(StartAt, G, E); Q = FQuat::Slerp(StartTurn, Q, E); }
+		Load->SetGround(G, Q); Load->Roll(float((Axle - Was) | Q.GetForwardVector()) * .01f / Load->WheelRadius, Raise == 0.f, End < 0.f); Truck->Hull->AddForce(-Truck->GetVelocity() * FMath::Min(Load->Mass, 5200.f) * .05f);
+	}
+	Draw(Dt);
+}
+
+/** Puts every part where the movement has got to. */
+void UDHTow::Draw(float Dt)
+{
+	if (Parts.Num() < 12) return; const double Back = Truck->Size.X * .5; const FTransform V = Truck->Visual->GetComponentTransform(); auto Local = [&](const FVector& W) { const FVector P = V.InverseTransformPosition(W) * .01; return FVector(P.X, P.Z, P.Y); };
+	if (Dt > 0.f) { const FVector A = V.InverseTransformVectorNoScale((Truck->GetVelocity() - WasV) * .01 / Dt); WasV = Truck->GetVelocity(); Sway = FMath::Lerp(Sway, FVector(FMath::Clamp(-A.X * .03, -.2, .2), 0., FMath::Clamp(-A.Y * .03, -.12, .28)), 1.f - FMath::Exp(-Dt * 4.f)); }
+	FVector Pivot(0., FMath::Lerp(.68f, .13f, Ease(Low)), Back + .1), Goal = Pivot + FVector(0, 0, .34); double Way = 0., Wide = .66;
+	if (Load)
+	{
+		const FVector U = Local(Load->OnGround(FVector(0., 0., End < 0.f ? Load->Axles.X : Load->Axles.Y))); Pivot.Y += FMath::Clamp(U.Y, 0., .5) * Raise; const FVector Flat(U.X, 0., U.Z - Pivot.Z), D = Flat.GetSafeNormal(); const float E = Ease(Under);
+		Goal = FMath::Lerp(Pivot + FVector(0, 0, .34), Pivot + D * (Flat.Size() - .31), E); Way = FMath::Atan2(D.X, D.Z) * E; Wide = FMath::Lerp(.66, double(End < 0.f ? Load->Track : Load->TrackBack) + .22, FMath::SmoothStep(0.f, .5f, Under));
+	}
+	Parts[1]->SetRelativeLocation(In(Pivot)); const FVector R = Goal - Pivot; Parts[2]->SetRelativeLocationAndRotation(In(Pivot), FQuat(FVector::ZAxisVector, -FMath::Atan2(R.X, R.Z))); Parts[2]->SetRelativeScale3D(FVector(1., FMath::Max(R.Size(), .05), 1.)); Parts[3]->SetRelativeLocationAndRotation(In(Goal), FQuat(FVector::ZAxisVector, -Way));
+	for (int32 I = 0; I < 2; I++)
+	{
+		const double S = I ? 1. : -1.; const int32 B = 4 + I * 4; Parts[B]->SetRelativeLocation(In(S * Wide, 0., 0.)); Parts[B + 1]->SetRelativeRotation(FQuat(FVector::ZAxisVector, S * UE_HALF_PI * Ease(Claw)));
+		const FVector Tip(S * .187, 2.865, Back + .44); FVector At = Tip + FVector(0, -1.3, 0) + Sway; double Turn = 0.;
+		if (Load) { const double W = FMath::Clamp(Load->Size.Y * .5, .3, .55); const FVector Grip = Local(Load->OnGround(FVector(S * W * -End, Load->Rock + .2, End * (Load->Size.X * .5 + .06)))); const float E = Ease(Out); At = FMath::Lerp(At, Grip, E) + FVector(0., -FMath::Sin(E * PI) * .25, FMath::Sin(E * PI) * .3); Turn = FMath::Atan2(Grip.X - Tip.X, Grip.Z - Tip.Z) * E; }
+		Parts[B + 2]->SetRelativeLocationAndRotation(In(At), FQuat(FVector::ZAxisVector, -Turn)); const FVector Foot = At + FVector(0, .17, 0), Line = Tip - Foot; const double L = FMath::Max(Line.Size(), .05);
+		Parts[B + 3]->SetRelativeLocationAndRotation(In(Foot), FQuat::FindBetweenNormals(FVector::ZAxisVector, In(Line).GetSafeNormal())); Parts[B + 3]->SetRelativeScale3D(FVector(1., 1., L));
+	}
+	const bool bFlash = Step != Rest; const float G = bFlash ? FMath::Pow(FMath::Max(0.f, FMath::Sin(Clock * 7.f)), 3.f) : 0.f; Beacon->SetVisibility(bFlash); Beacon->SetIntensity(G * 26.f); Beacon->SetRelativeLocation(In(FMath::Sin(Clock * 7.f) * .5, 2.75, 1.)); Truck->BeaconGlow(G * 22.f);
+}
