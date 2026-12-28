@@ -3,6 +3,7 @@
 #include "DHTown.h"
 #include "DHPerson.h"
 #include "DHTow.h"
+#include "DHBus.h"
 #include "Components/AudioComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -61,7 +62,8 @@ void ADHCar::Lamps(float BrakeNow)
 {
 	if (HeadMat) HeadMat->SetScalarParameterValue(TEXT("glow"), bLightsOn ? 60.f : 0.f);
 	const float T = (bLightsOn ? 2.2f : 0.f) + BrakeNow * 12.f; if (TailMat) TailMat->SetScalarParameterValue(TEXT("glow"), T);
-	for (USpotLightComponent* L : Heads) L->SetVisibility(bLightsOn);
+	const ADHBus* Bs = bLightsOn ? ADHBus::Get(this) : nullptr; const bool bInside = Bs && Bs->bIn && Bs->Car != this; /* the second one goes through walls: not while somebody sits behind them */
+	for (int32 I = 0; I < Heads.Num(); I++) Heads[I]->SetVisibility(bLightsOn && !(I && bInside));
 	Tail->SetVisibility(T > .05f); Tail->SetIntensity(T * .45f);
 }
 
