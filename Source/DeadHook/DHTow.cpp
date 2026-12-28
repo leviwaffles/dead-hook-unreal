@@ -23,20 +23,20 @@ UStaticMeshComponent* UDHTow::Part(const TCHAR* Name, USceneComponent* On)
 
 void UDHTow::BeginPlay()
 {
-	Super::BeginPlay(); Truck = Cast<ADHCar>(GetOwner()); USceneComponent* V = Truck->Visual; const double Back = Truck->Size.X * .5;
+	Super::BeginPlay(); Truck = Cast<ADHCar>(GetOwner()); if (bBare) return; USceneComponent* V = Truck->Visual; const double Back = Truck->Size.X * .5;
 	Part(TEXT("slide"), V)->SetRelativeLocation(In(0, 0, Back)); Part(TEXT("carriage"), V); Part(TEXT("arm"), V); UStaticMeshComponent* Head = Part(TEXT("head"), V); // 0 1 2 3
 	for (int32 I = 0; I < 2; I++) { UStaticMeshComponent* S = Part(I ? TEXT("sider") : TEXT("sidel"), Head); Part(TEXT("finger"), S)->SetRelativeLocation(In(0, 0, .62)); Part(TEXT("hook"), V); Part(TEXT("cable"), V); } // 4 5 6 7, 8 9 10 11
 	Beacon = NewObject<UPointLightComponent>(Truck); Beacon->SetupAttachment(V); Beacon->RegisterComponent(); Beacon->SetIntensityUnits(ELightUnits::Candelas); Beacon->SetLightColor(FLinearColor(1.f, .26f, .01f)); Beacon->SetAttenuationRadius(1300.f); Beacon->SetCastShadows(false); Beacon->SetVisibility(false); Draw(0.f);
 }
 
-FVector UDHTow::Hook() const { return Truck->OnGround(FVector(0., 0., Truck->Size.X * .5 + .55)); }
+FVector UDHTow::Hook() const { return Truck->OnGround(FVector(0., 0., Truck->Size.X * .5 + Behind)); }
 
 ADHCar* UDHTow::Candidate(float& WhichEnd) const
 {
 	ADHCar* Best = nullptr; double Gap = 300.; const FVector H = Hook();
 	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It)
 	{
-		if (*It == Truck || It->IsBike() || It->bHitched || It->Sitter || It->bDriven || It->GetVelocity().Size() > 100.) continue;
+		if (*It == Truck || It->IsBike() || It->bHitched || It->bStill || It->Sitter || It->bDriven || (bBare && It->Mass > 5000.f) || It->GetVelocity().Size() > 100.) continue;
 		for (float S : { -1.f, 1.f }) { const double D = FVector::Dist2D(H, It->OnGround(FVector(0., 0., S * It->Size.X * .5))); if (D < Gap) { Gap = D; Best = *It; WhichEnd = S; } }
 	}
 	return Best;

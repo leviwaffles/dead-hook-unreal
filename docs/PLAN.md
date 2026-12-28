@@ -23,3 +23,8 @@ City bus (or school bus), stolen, driven into the yard, then outfitted; every pa
 - Danny's errands: rides off to sell parts, buy food, scout; meanwhile he can't do anything else.
 - Parks in the yard and in either underground lot, and works from there.
 Later, with the user: hideout parking spots. Not wanted: roof deck, breakouts, trouble at pickups. Offered, not taken: disguises, bus route, cameras, gun ports, rival gangs, others.
+
+## Trust underground (asked for 2026-12-28)
+"I want to be able to gain trust in the underground so that they won't hate me in the abandoned railroad parts by doing stuff, like spending money at the businesses down there."
+- Earned by: money spent at the places below, tolls paid, their errands, cars and parts brought to the lots. Lost by: hitting anybody there, robbing, bringing police.
+- Gives: no more toll, nobody turns on him over a small thing, lower prices, better pay for parts, help in a fight down there. Shown on the sign when he comes in, and in the pages.

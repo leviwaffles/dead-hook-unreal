@@ -72,6 +72,7 @@ public:
 	/** What a motorcycle does otherwise. Laden: somebody lies across the back of it. bUpFront: the rider pulls the front wheel up. */
 	virtual bool IsBike() const { return false; } virtual USceneComponent* SeatOn() const; virtual FVector SeatAt(int32 Seat) const; UPROPERTY() TObjectPtr<class ADHPerson> Laden; bool bUpFront = false; static TSharedPtr<class FJsonObject> Data(const FString& What);
 
+	/** Moved along by hand, or stood still for somebody in the back; how well the brakes bite. */ bool bStill = false; float Stopping = 1.f;
 	float Throttle = 0.f, Brake = 0.f, Steer = 0.f; bool bHandbrake = false, bDriven = false;
 	/** Forward speed in metres a second. */
 	float Speed = 0.f;

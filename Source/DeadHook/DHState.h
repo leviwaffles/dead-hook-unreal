@@ -5,7 +5,7 @@
 /** A car that is Nick's: in the garage, in the yard. */
 struct FDHOwned { FString Kind; FLinearColor Colour; float Hp = 100.f; int32 Slot = -1; bool bYard = false; FVector2D At = FVector2D(0); float Yaw = 0.f; };
 
-/** Somebody in the rooms over the garage. Room 13 is the chair, -1 none yet. */
+/** Somebody in the rooms over the garage. Room 13 is the chair, 100 the back of the bus, -1 none yet. */
 struct FDHGuest { int32 Id = 0; FString Name, Kind, Secret; int32 Look = 0, Money = 0, Room = -1, Nights = 0; bool bWoman = false, bLiar = false, bPaid = false, bPayer = false, bTired = false, bCash = false, bTold = false; float Nerve = .3f, Mood = .5f, Trust = 0.f, Fed = 1.f; };
 /** What one of them let slip. */
 struct FDHTip { int32 Id = 0, Worth = 0, Who = 0; FString Sort, Kind, From, Text; bool bLie = false; FVector At = FVector(0); };

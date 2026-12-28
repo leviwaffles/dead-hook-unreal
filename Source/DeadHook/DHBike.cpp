@@ -106,9 +106,9 @@ float ADHBike::Lock() const { return FMath::Min(.60f, FMath::Atan(float(FMath::A
 
 void ADHBike::Tick(float Dt)
 {
-	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .002f, .04f); if (!bHitched) return;
+	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .002f, .04f); if (!bHitched && !bStill) return;
 	const FVector P = GetActorLocation(); const float Sp = float(((P - Was) | GetActorForwardVector()) / Dt * .01), Y = GetActorRotation().Yaw; if (FMath::Abs(Sp) < 90.f) Speed = FMath::Lerp(Speed, Sp, .3f); YawRate = FMath::Lerp(YawRate, FMath::DegreesToRadians(float(FMath::FindDeltaAngleDegrees(YawWas, Y))) / Dt, .3f); Was = P; YawWas = Y; // shown for somebody else, or carried
-	bFallen = GetActorUpVector().Z < .5; const bool bRuns = bPuppet && !bFallen && (Sitter || Riders.Num()); Lean = FMath::Lerp(Lean, bRuns ? FMath::Clamp(FMath::Atan(Speed * YawRate / 9.8f), -.8f, .8f) : 0.f, .2f); Bar = FMath::Lerp(Bar, bRuns ? FMath::Clamp(YawRate / FMath::Max(2.f, FMath::Abs(Speed)), -.5f, .5f) : 0.f, .2f); Foot = FMath::Abs(Speed) < 1.1f ? 1.f : 0.f; SpinF += Speed / WheelRadius * Dt; SpinB += Speed / WheelRadius * Dt; Gearbox(Dt, bRuns); Pose(Dt);
+	bFallen = GetActorUpVector().Z < .5; const bool bRuns = (bPuppet || bStill) && !bFallen && (Sitter || Riders.Num()); Lean = FMath::Lerp(Lean, bRuns ? FMath::Clamp(FMath::Atan(Speed * YawRate / 9.8f), -.8f, .8f) : 0.f, .2f); Bar = FMath::Lerp(Bar, bRuns ? FMath::Clamp(YawRate / FMath::Max(2.f, FMath::Abs(Speed)), -.5f, .5f) : 0.f, .2f); Foot = FMath::Abs(Speed) < 1.1f ? 1.f : 0.f; SpinF += Speed / WheelRadius * Dt; SpinB += Speed / WheelRadius * Dt; Gearbox(Dt, bRuns); Pose(Dt);
 }
 
 void ADHBike::Gearbox(float Dt, bool bOn)

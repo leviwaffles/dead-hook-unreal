@@ -1,5 +1,6 @@
 #pragma once
 #include "DHState.h"
+#include "DHBus.h"
 #include "GameFramework/Actor.h"
 #include "DHKeep.generated.h"
 class ADHNick; class ADHPerson; class ADHCar; class ADHStory; class UDHGarage;
@@ -9,6 +10,7 @@ UCLASS()
 class ADHKeep : public AActor
 {
 	GENERATED_BODY()
+	friend class ADHBus;
 public:
 	ADHKeep(); static ADHKeep* Get(const UObject* On); virtual void Tick(float Dt) override;
 	void Offers(ADHNick* N, TArray<struct FDHOffer>& E, TArray<struct FDHOffer>& F, bool bCarrying);
@@ -27,7 +29,8 @@ public:
 	FString Heard();
 	void Begin(int32 Id); bool Talking() const { return AskId != 0; }
 private:
-	struct FLife { FString Do; float T = 0.f; float Late = 0.f; }; struct FMeet { int32 Id = 0, Pay = 0; FVector At = FVector(0); FVector2D Out = FVector2D(0, 1); bool bTrap = false, bCops = false, bYard = false, bSent = false; float T = 0.f; TWeakObjectPtr<ADHPerson> Man, Who; };
+	struct FLife { FString Do; float T = 0.f; float Late = 0.f; }; struct FMeet { int32 Id = 0, Pay = 0; FVector At = FVector(0); FVector2D Out = FVector2D(0, 1); bool bTrap = false, bCops = false, bYard = false, bBus = false, bSent = false, bWalks = false; float T = 0.f; TWeakObjectPtr<ADHPerson> Man, Who; FDHRide Ride; FVector Bus = FVector(0); };
+	/** A buyer's car on its way out: back along its line, then on by the street. */ struct FGone { FDHRide Ride; double Turn = -1.; TArray<FVector> On; bool bOn = false; }; TArray<FGone> Leaving; void Off(ADHPerson* With); void Drives(float Dt); bool DriveUp(); void Curb(float Dt, double Gap);
 	struct FMarch { TArray<FVector> Way; float Late = 0.f, Wait = 0.f; };
 	UDHState* St() const; ADHStory* Y() const; ADHNick* N() const; class ADHCity* C() const; FDHGuest* Guest(int32 Id) const; FDHGuest* In(int32 Room) const; ADHPerson* Body(int32 Id) const; int32 Free() const; float Quiet() const; void Say(const FDHGuest& G, const FString& Text); void After(float T, TFunction<void()> Do); void Shake(ADHPerson* P);
 	FDHGuest File(ADHPerson* P, const FString& Kind = TEXT("")) const; static FString Line(const FDHGuest& G, const TCHAR* What); static FString First(const FDHGuest& G); static FString MoodOf(const FDHGuest& G); static TSharedPtr<class FJsonObject> Folks(); static TSharedPtr<class FJsonObject> KindOf(const FString& K); static FVector Mid(int32 Room); static FVector DoorOf(int32 Room); static FBox2D Rect(int32 Room);

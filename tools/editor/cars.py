@@ -21,7 +21,7 @@ def inst(name, parent, sc={}, ve={}, te={}, folder='/Game/Cars/Mat'):
     for k, v in te.items(): MEL.set_material_instance_texture_parameter_value(i, k, v)
     return i
 # part: texture, uv, tint, metal, rough, mottle
-T = {'chrome': ('', 2, (.62, .63, .64), 1, .14, .35), 'mirror': ('', 1, (.8, .82, .85), 1, .02), 'trim': ('leather', 3, (.045, .05, .055), 0, .85), 'vinyl': ('leather', 5, (.075, .062, .052), 0, .8), 'cargo': ('', 1.1, (.42, .42, .41), .05, .42, .08), 'stripe': ('', 3, (.42, .06, .015), 0, .4, .1), 'dash': ('leather', 5, (.075, .09, .105), 0, .9), 'wheelrim': ('leather', 9, (.05, .055, .06), 0, .75), 'seat': ('leather', 2.2, (.17, .17, .19), 0, .95), 'door': ('leather', 2.6, (.13, .14, .16), 0, .95),
+T = {'black': ('', 1, (.012, .013, .015), 0, .07), 'chrome': ('', 2, (.62, .63, .64), 1, .14, .35), 'mirror': ('', 1, (.8, .82, .85), 1, .02), 'trim': ('leather', 3, (.045, .05, .055), 0, .85), 'vinyl': ('leather', 5, (.075, .062, .052), 0, .8), 'cargo': ('', 1.1, (.42, .42, .41), .05, .42, .08), 'stripe': ('', 3, (.42, .06, .015), 0, .4, .1), 'dash': ('leather', 5, (.075, .09, .105), 0, .9), 'wheelrim': ('leather', 9, (.05, .055, .06), 0, .75), 'seat': ('leather', 2.2, (.17, .17, .19), 0, .95), 'door': ('leather', 2.6, (.13, .14, .16), 0, .95),
  'carpet': ('denim', 3, (.1, .1, .11), 0, 1), 'liner': ('denim', 4, (.24, .24, .23), 0, 1), 'wood': ('wood', 2, (.55, .3, .16), 0, .6), 'under': ('', 1.5, (.12, .10, .09), .2, .9, .6), 'steel': ('', 1.3, (.032, .033, .036), .25, .48, .55), 'rig': ('', 1.6, (.05, .052, .056), .35, .46, .6), 'yellow': ('', 2, (.85, .55, .06), .1, .5, .3), 'rubber': ('leather', 4, (.02, .02, .021), 0, .92), 'grate': ('', 3, (.16, .16, .165), .7, .5, .6), 'tire': ('asphaltWorn', 4, (.055, .055, .058), 0, .8), 'whitewall': ('', 1, (.62, .61, .57), 0, .8), 'rim': ('', 2, (.46, .47, .48), .95, .3, .5), 'reflector': ('', 1, (.75, .76, .78), 1, .22), 'plate': ('', 1, (.55, .5, .35), 0, .5), 'gauges': ('', 1, (.03, .03, .03), 0, .5), 'radio': ('', 1, (.03, .03, .03), 0, .5)}
 L = {'lamp_head': ((.85, .9, .95), (1, .87, .66)), 'lamp_tail': ((.42, .012, .01), (1, .03, .015)), 'lamp_turn': ((.8, .28, .02), (1, .42, .05)), 'lamp_rev': ((.6, .6, .6), (1, 1, 1)), 'beacon': ((.95, .42, .02), (1, .45, .04))}
 M = {}
@@ -33,7 +33,9 @@ C = json.load(open(D + 'cars.json')); seen = set(); names = []; SM = U.get_edito
 for p in EAL.list_assets('/Game/Cars'):
     a = EAL.load_asset(p)
     if not isinstance(a, U.StaticMesh): continue
-    k = a.get_name().split('_')[0]; W = []; names.append(a.get_name())
+    k = a.get_name().split('_')[0]
+    if ARGS and k != ARGS[0]: continue
+    W = []; names.append(a.get_name())
     if k in C and 'paint' not in M.get(k, {}):
         d = C[k]; dr = d['doors'] + [99., 99.]; M[k] = {'paint': inst('Paint_' + k, 'M_CarPaint', {}, {'doors': dr[:4], 'shape': (d['belt'], d['rock'], d['half_width'], d['wheel_radius'] + .075), 'ends': (d['hood'][0], 50., d['axles'][0], d['axles'][1])}, {'t_scr': EAL.load_asset('/Game/Tex/T_smudge_c')})}
     for s in a.static_materials: n = str(s.material_slot_name); W.append(M[k]['paint'] if n == 'paint' else M.get(n)); seen.add(n) if n not in M and n != 'paint' else None

@@ -17,6 +17,7 @@ public:
 	/** What the key would do now, or nothing. */
 	FString Offer(); void Use(); void Attach(ADHCar* Car, float WhichEnd); void Release();
 	UPROPERTY() TObjectPtr<ADHCar> Load;
+	/** Only a hitch on the back of something else: no lift, no lamp. */ bool bBare = false; float Behind = .55f;
 	EStep Step = Rest; float End = -1.f, Raise = 0.f, Fast = 1.f;
 private:
 	ADHCar* Candidate(float& WhichEnd) const; FVector Hook() const; void Pose(float Up, FVector& Ground, FQuat& Turn); void Draw(float Dt);

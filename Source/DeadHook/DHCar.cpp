@@ -94,7 +94,7 @@ static TSharedPtr<FJsonObject> Book()
 
 TSharedPtr<FJsonObject> ADHCar::Data(const FString& W) { const TSharedPtr<FJsonObject>* D = nullptr; return Book() && Book()->TryGetObjectField(W, D) ? *D : TSharedPtr<FJsonObject>(); }
 USceneComponent* ADHCar::SeatOn() const { return Hull; }
-FVector ADHCar::SeatAt(int32 S) const { FVector P = DriverAt; if (S & 1) P.X = -P.X; if (S > 1) P.Z += .95; return Spot(P) + FVector(0., 0., 91. - 48.); }
+FVector ADHCar::SeatAt(int32 S) const { FVector P = DriverAt; if (S & 1) P.X = -P.X; if (S > 1) P.Z += .95; if (S == 1 && Kind == TEXT("basebus")) P = FVector(.84, 1.015, -1.25); /* the bench in the back */ return Spot(P) + FVector(0., 0., 91. - 48.); }
 static TSharedPtr<FJsonObject> Spec(const FString& W) { const TSharedPtr<FJsonObject>* D = nullptr; return Book() && Book()->TryGetObjectField(W, D) ? (*D)->GetObjectField(TEXT("spec")) : nullptr; }
 int32 ADHCar::PayOf(const FString& W) { const auto S = Spec(W); double V = 300.; if (S) S->TryGetNumberField(TEXT("pay"), V); return int32(V); }
 FString ADHCar::NameOf(const FString& W) { const auto S = Spec(W); FString N = W; if (S) S->TryGetStringField(TEXT("name"), N); return N; }
@@ -145,6 +145,7 @@ void ADHCar::Sounds(float Dt)
 void ADHCar::Tick(float Dt)
 {
 	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .002f, .04f);
+	if (bStill) { Clock += Dt; Sounds(Dt); LastV = FVector(0); if (bDriven) Lamps(Brake); return; }
 	if (!bHitched) if (ADHTown* T = ADHTown::Get(this)) { const bool bGround = T->Loaded(GetActorLocation()); if (bGround == bAdrift) { bAdrift = !bGround; Freeze(bAdrift); } if (bAdrift) return; } // no street there yet: wait for it
 	Clock += Dt; Sounds(Dt);
 	if (BarMats.Num() == 2) { const float P = FMath::Fmod(Clock * 2.6f, 1.f); for (int32 I = 0; I < 2; I++) { const bool bLit = bSiren && (I ? P > .5f : P < .5f) && FMath::Fmod(P * 6.f, 1.f) < .62f; BarMats[I]->SetScalarParameterValue(TEXT("glow"), bLit ? 45.f : .15f); BarLights[I]->SetVisibility(bLit); BarLights[I]->SetIntensity(75.f); } }
@@ -182,7 +183,7 @@ void ADHCar::Drive(float Dt)
 				const double K = Mass * 9.8 * .25 / .14, D = Mass * (Rise > 0. ? 1.55 : 2.1); double N = FMath::Max(0., K * C - D * .275 * Rise); if (C > .27f) N += Mass * 120. * (C - .27);
 				FVector Wf = Fwd.RotateAngleAxis(FMath::RadiansToDegrees(I < 2 ? SteerNow : 0.f), Up); const FVector Nn = H.ImpactNormal; Wf = (Wf - Nn * (Wf | Nn)).GetSafeNormal(); const FVector Rt = Nn ^ Wf; const double Vl = Pv | Rt, Vf = Pv | Wf;
 				double Mu = (I < 2 ? 1.10 : 1.04 * 1.18) + FMath::Min(FMath::Abs(Speed) * .007, .28); Mu *= FMath::Lerp(1.f, Town, FMath::Clamp(FMath::Abs(SteerNow) * 7.f, 0.f, 1.f));
-				double Fl = -Vl * Mass * .25 / Dt * .32, Ff = Drv * (I >= 2 ? .33 : .17), Bk = (bRev ? Throttle : Brake) + (FMath::Abs(Throttle) > .01f ? 0. : .05), Bf = Bk * Mass * 9.8 * .30 * (I < 2 ? 1.15 : .75);
+				double Fl = -Vl * Mass * .25 / Dt * .32, Ff = Drv * (I >= 2 ? .33 : .17), Bk = (bRev ? Throttle : Brake) + (FMath::Abs(Throttle) > .01f ? 0. : .05), Bf = Bk * Stopping * Mass * 9.8 * .30 * (I < 2 ? 1.15 : .75);
 				if (bSlip && I >= 2) { Bf = Mass * 9.8 * .34; Mu *= .5; } else if (bHandbrake) Bf = FMath::Max(Bf, FMath::Min(Mass * 9.8 * .32, Mu * N * .85));
 				if (!bDriven) Bf = FMath::Max(Bf, Mass * 1.6);
 				Ff -= FMath::Clamp(Vf * Mass * .25 / Dt * .5, -Bf, Bf); const double Tot = FMath::Sqrt(Fl * Fl + Ff * Ff), Mx = Mu * N;
