@@ -1,4 +1,5 @@
 #include "DHCity.h"
+#include "DHDeep.h"
 #include "DHBadge.h"
 #include "DHNet.h"
 #include "DHBike.h"
@@ -203,7 +204,7 @@ bool ADHCity::Sees(const FVector& From, double Reach) const { ADHNick* N = Nick(
 
 void ADHCity::Crime(float Much, const FVector& Where, const FString& Say)
 {
-	if (ADHBadge* Bg = ADHBadge::Get(this)) if (Bg->Covers(Much)) return; bool bLaw = false, bFolk = false; auto Clear = [&](const FVector& E) { FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, E + FVector(0, 0, 60.), Where + FVector(0, 0, 80.), FCollisionObjectQueryParams(ECC_WorldStatic)); };
+	if (const ADHDeep* Dp = ADHDeep::Get(this)) if (Dp->Under(Where)) return; /* nobody down there calls anybody */ if (ADHBadge* Bg = ADHBadge::Get(this)) if (Bg->Covers(Much)) return; bool bLaw = false, bFolk = false; auto Clear = [&](const FVector& E) { FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, E + FVector(0, 0, 60.), Where + FVector(0, 0, 80.), FCollisionObjectQueryParams(ECC_WorldStatic)); };
 	for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) { if (It->Mood == ADHPerson::Down) continue; const double D = FVector::Dist(It->GetActorLocation(), Where) * .01; if (D < (It->bCop ? 45. : 28.) && Clear(It->GetActorLocation())) { (It->bCop ? bLaw : bFolk) = true; if (!It->bCop && Much > .6f && D < 16.) It->Scare(Where, 6.f); } }
 	if (Much > .6f) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Frighten(Where); if (!bLaw && !bFolk) { if (Wanted == 0) Tell(TEXT("Nobody saw that")); return; }
 	Heat = FMath::Clamp(FMath::Max(Heat + Much, bLaw ? .8f : 0.f), 0.f, 3.2f); Unseen = 0.f; LastSeen = Where; Tell(bLaw ? TEXT("The police saw that") : Say);
@@ -223,9 +224,9 @@ void ADHCity::Dropped(ADHCar* C)
 }
 void ADHCity::Law(float Dt)
 {
-	ADHNick* N = Nick(); Look -= Dt; Unseen += Dt; const int32 Was = Wanted;
-	if (Look <= 0.f) { Look = .2f; bSeen = false; const double Far = Wanted ? (N->Car && !N->Car->bLightsOn ? 27. : 44.) : 30.; for (TActorIterator<ADHPerson> It(GetWorld()); It && !bSeen; ++It) bSeen = It->bCop && It->Mood != ADHPerson::Down && Sees(It->GetActorLocation(), Far); if (bSeen && Wanted) { LastSeen = N->Where(); Unseen = 0.f; } }
-	if (Wanted == 0 || Unseen > 12.f) Heat = FMath::Max(0.f, Heat - Dt * (Wanted ? .135f : .02f)); if (Wanted > 0 && Heat < .45f) Heat = 0.f; Wanted = Heat >= 2.4f ? 3 : Heat >= 1.4f ? 2 : Heat >= .45f ? 1 : 0; if (Was > 0 && Wanted == 0) Tell(TEXT("You lost them"));
+	ADHNick* N = Nick(); Look -= Dt; Unseen += Dt; const int32 Was = Wanted; const ADHDeep* Dp = ADHDeep::Get(this); const bool bDeep = Dp && Dp->Under(N->Where());
+	if (Look <= 0.f) { Look = .2f; bSeen = false; const double Far = Wanted ? (N->Car && !N->Car->bLightsOn ? 27. : 44.) : 30.; for (TActorIterator<ADHPerson> It(GetWorld()); It && !bSeen; ++It) bSeen = It->bCop && It->Mood != ADHPerson::Down && (!bDeep || It->GetActorLocation().Z < -300.) && Sees(It->GetActorLocation(), Far); if (bSeen && Wanted) { LastSeen = N->Where(); Unseen = 0.f; } }
+	if (Wanted == 0 || Unseen > (bDeep ? 3.f : 12.f)) Heat = FMath::Max(0.f, Heat - Dt * (Wanted ? bDeep ? .3f : .135f : .02f)); if (Wanted > 0 && Heat < .45f) Heat = 0.f; Wanted = Heat >= 2.4f ? 3 : Heat >= 1.4f ? 2 : Heat >= .45f ? 1 : 0; if (Was > 0 && Wanted == 0) Tell(TEXT("You lost them"));
 	Caught = FMath::Max(0.f, Caught - Dt); if (Caught > 1.5f && Fade <= 0.f) { Fade = 4.f; Tell(TEXT("BUSTED"), 4.f); bHospital = false; } if (Fade > 0.f) { const float F = Fade; Fade -= Dt; if (F > 2.f && Fade <= 2.f) Busted(false); }
 	Dispatch -= Dt; if (Dispatch <= 0.f)
 	{

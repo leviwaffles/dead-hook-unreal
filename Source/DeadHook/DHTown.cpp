@@ -113,7 +113,7 @@ int32 ADHTown::KindAt(FIntPoint C)
 }
 const TArray<TArray<FVector>>& ADHTown::Climbs(FIntPoint C)
 {
-	const FString K = C == FIntPoint(0, 0) ? FString(TEXT("home")) : FString::Printf(TEXT("block%d"), KindAt(C)); if (TArray<TArray<FVector>>* W = Ways.Find(K)) return *W; TArray<TArray<FVector>>& R = Ways.Add(K); const TSharedPtr<FJsonObject>* P; const TSharedPtr<FJsonObject>* Q; const TArray<TSharedPtr<FJsonValue>>* A; if (!Book || !Book->TryGetObjectField(TEXT("places"), P) || !(*P)->TryGetObjectField(K, Q)) return R;
+	const FString Own = FString::Printf(TEXT("cell_%d_%d"), C.X, C.Y); const FString K = C == FIntPoint(0, 0) ? FString(TEXT("home")) : Find(Own) ? Own : FString::Printf(TEXT("block%d"), KindAt(C)); if (TArray<TArray<FVector>>* W = Ways.Find(K)) return *W; TArray<TArray<FVector>>& R = Ways.Add(K); const TSharedPtr<FJsonObject>* P; const TSharedPtr<FJsonObject>* Q; const TArray<TSharedPtr<FJsonValue>>* A; if (!Book || !Book->TryGetObjectField(TEXT("places"), P) || !(*P)->TryGetObjectField(K, Q)) return R;
 	for (const TCHAR* F : { TEXT("climbs"), TEXT("escapes") }) if ((*Q)->TryGetArrayField(F, A)) for (const auto& V : *A) { const TArray<TSharedPtr<FJsonValue>>* W; if (!V->AsObject()->TryGetArrayField(TEXT("path"), W) || W->Num() < 2) continue; TArray<FVector>& L = R.AddDefaulted_GetRef(); for (const auto& X : *W) { const auto& C3 = X->AsObject()->GetArrayField(TEXT("v")); L.Add(FVector(C3[0]->AsNumber(), C3[2]->AsNumber(), C3[1]->AsNumber())); } } return R;
 }
 FTransform ADHTown::CellFrame(FIntPoint C) const { return FTransform(FRotator(0., Turned(C) ? 180. : 0., 0.), CellAt(C)); }
@@ -140,7 +140,7 @@ void ADHTown::Load()
 			FLinearColor C = Colour(Q->GetArrayField(TEXT("c"))); const float M = FMath::Max3(FMath::Max(C.R, C.G), C.B, 1e-4f); const float E = Q->GetNumberField(TEXT("e")); L.Colour = C * (1.f / M); L.Bright = E * PI * M * (L.bSpot ? 5.f : 1.5f); L.Reach = Q->GetNumberField(TEXT("r")) * 115.f; L.Angle = Q->GetNumberField(TEXT("a")); L.bShadow = Q->GetIntegerField(TEXT("h")) > 0 || E > 5.f; if (S->Name == TEXT("fur_shake")) L.Bright *= L.bSpot ? .09f : .4f; /* it hangs right over somebody's head */ }
 		for (const auto& V : O->GetArrayField(TEXT("d"))) { const auto Q = V->AsObject(); FDHDecal& D = S->Decals.AddDefaulted_GetRef(); const FTransform X = Xf(Q->GetArrayField(TEXT("x"))); const auto& Z = Q->GetArrayField(TEXT("s")); D.At = FTransform(FRotationMatrix::MakeFromXZ(-X.GetUnitAxis(EAxis::Z), -X.GetUnitAxis(EAxis::Y)).ToQuat(), X.GetLocation()); D.Size = FVector(Z[1]->AsNumber(), Z[0]->AsNumber(), Z[2]->AsNumber()) * 50.; D.Name = Q->GetStringField(TEXT("n")); }
 		for (const auto& V : O->GetArrayField(TEXT("t"))) { const auto Q = V->AsObject(); FDHSign& G = S->Signs.AddDefaulted_GetRef(); const FTransform X = Xf(Q->GetArrayField(TEXT("x"))); G.At = FTransform(FRotationMatrix::MakeFromXZ(X.GetUnitAxis(EAxis::Y), X.GetUnitAxis(EAxis::Z)).ToQuat(), X.GetLocation()); G.Text = Q->GetStringField(TEXT("t")); G.High = Q->GetNumberField(TEXT("h")); G.Colour = Colour(Q->GetArrayField(TEXT("c"))); }
-		for (const auto& V : O->GetArrayField(TEXT("b"))) { const auto& A = V->AsArray(); FTransform X = Xf(A); const FVector Z(A[12]->AsNumber() * FMath::Abs(X.GetScale3D().X), A[14]->AsNumber() * FMath::Abs(X.GetScale3D().Y), A[13]->AsNumber() * FMath::Abs(X.GetScale3D().Z)); X.SetScale3D(FVector(1.)); S->Boxes.Add({ X, Z * 100. }); }
+		for (const auto& V : O->GetArrayField(TEXT("b"))) { const auto& A = V->AsArray(); FTransform X = Xf(A); const FVector Z(A[12]->AsNumber() * FMath::Abs(X.GetScale3D().X), A[14]->AsNumber() * FMath::Abs(X.GetScale3D().Y), A[13]->AsNumber() * FMath::Abs(X.GetScale3D().Z)); X.SetScale3D(FVector(1.)); if (Z.X > 1000. && Z.Z < 1.01 && X.GetLocation().Z < -49.) continue; /* the ground under everything: Cover lays it, with the holes */ S->Boxes.Add({ X, Z * 100. }); }
 		for (const auto& V : O->GetArrayField(TEXT("p"))) S->Parking.Add(Xf(V->AsArray())); Sets.Add(S->Name, S);
 	}
 	for (const auto& V : B->GetArrayField(TEXT("doors"))) { const auto Q = V->AsObject(); FDHDoorPlan& D = DoorPlans.AddDefaulted_GetRef(); D.Set = Q->GetStringField(TEXT("set")); D.Mesh = Q->GetStringField(TEXT("mesh")); D.Kind = Q->GetStringField(TEXT("kind")); D.Title = Q->GetStringField(TEXT("title")); D.At = Xf(Q->GetArrayField(TEXT("xf"))); D.Wide = Q->GetNumberField(TEXT("wide")); D.Tall = Q->GetNumberField(TEXT("tall")); }
@@ -180,6 +180,7 @@ void ADHTown::BeginPlay()
 {
 	Super::BeginPlay(); Load();
 	const TSharedPtr<FJsonObject>* None = nullptr; if (Book && Book->HasTypedField<EJson::Array>(TEXT("holes"))) for (const auto& V : Book->GetArrayField(TEXT("holes"))) { const auto& A = V->AsObject()->GetArrayField(TEXT("r")); const FVector2D O(A[0]->AsNumber(), A[1]->AsNumber()), S(A[2]->AsNumber(), A[3]->AsNumber()); Holes.Add(FBox2D(O * 100., (O + S) * 100.)); }
+	Holes.Add(FBox2D(FVector2D(39100., 9950.), FVector2D(43600., 10850.))); Holes.Add(FBox2D(FVector2D(-52200., 33750.), FVector2D(-47600., 34650.))); // down to the two lots
 	Put(TEXT("home")); Put(TEXT("garage")); Put(TEXT("under_street"));
 	for (int32 I = -Edge - 1; I <= Edge; I++) { auto Close = [&](const FVector& At, double Yaw) { FString N = FString::Printf(TEXT("closure#%d"), Closures.Num()); if (TSharedPtr<FDHSet> S = Find(TEXT("closure"))) { Ask(*S, false); ADHPiece* P = GetWorld()->SpawnActor<ADHPiece>(); P->SetActorTransform(FTransform(FRotator(0., -Yaw, 0.), At * 100.)); P->Set = S; Closures.Add(P); } }; for (double S : { -1., 1. }) Close(FVector(S * (EX + 15.), 40. + I * 80., 0.), 90. * S); Close(FVector(66. + I * 132., -EZ - 15., 0.), 180.); }
 	Put(TEXT("pier"));
@@ -205,6 +206,6 @@ void ADHTown::Tick(float Dt)
 void ADHTown::Parks(FIntPoint C, TArray<FTransform>& Out) const
 {
 	if (C.X == 0 && FMath::Abs(C.Y) <= 1) { if (C == FIntPoint(0, 0)) if (TSharedPtr<FDHSet> S = Find(TEXT("home"))) Out.Append(S->Parking); return; } if (FMath::Abs(C.X) > Edge || FMath::Abs(C.Y) > Edge) return;
-	const TSharedPtr<FDHSet> S = Find(FString::Printf(TEXT("block%d"), KindAt(C))); if (S) for (const FTransform& T : S->Parking) Out.Add(T * CellFrame(C));
+	const TSharedPtr<FDHSet> Own = Find(FString::Printf(TEXT("cell_%d_%d"), C.X, C.Y)); if (Own) return; const TSharedPtr<FDHSet> S = Find(FString::Printf(TEXT("block%d"), KindAt(C))); if (S) for (const FTransform& T : S->Parking) Out.Add(T * CellFrame(C));
 }
 void ADHTown::Power(bool bOn) { bPower = bOn; for (auto* M : { &Blocks, &Tiles }) for (auto& K : *M) if (IsValid(K.Value)) K.Value->SetLit(bOn); for (const TCHAR* N : { TEXT("home"), TEXT("pier") }) if (ADHPiece* P = Standing(N)) P->SetLit(bOn); }
