@@ -515,6 +515,7 @@ void ADHNick::Act(ADHCity* City, float& F, float& R, float& Gas, float& Stop, bo
 	}
 	else if (Script == TEXT("stairs")) { Long = 24.; if (Stage == 0 && T > 1.) { Put(FVector(1500., 4805., 105.), 0.f); Next(TEXT("from the west")); } else if (Stage == 1 && In > 9.) { if (Where().Z < -300.) { Next(TEXT("went down")); Long = T - 1.; } else { Put(FVector(2700., 4805., 105.), 180.f); Next(TEXT("from the east")); } } else if (Stage == 2 && In > 9.) Next(Where().Z < -300. ? TEXT("went down") : TEXT("NO WAY DOWN")); Yaw = Stage < 2 ? 0.f : 180.f; F = In > .5 && Stage ? 1.f : 0.f; }
 	else if (Script == TEXT("idle")) Long = 9.;
+	else if (Script == TEXT("hands")) { Long = 16.; if (Stage == 0 && T > .5) { Put(FVector(-2000., 3800., 100.), 0.f); Next(TEXT("-")); } FootShot = T < 9.f ? 1 : 2; const float Q = FMath::Fmod(T, 9.f); bBlock = Q > 2. && Q < 3.; Moves.bGuard = bBlock; Pitch = Q > 7.f ? -60.f : 0.f; if (Q > 3.2 && Q < 6.8 && !Moves.Blow) { static int32 Nx = 0; Moves.Hit(Q < 3.8 ? 1 : Q < 4.8 ? 2 : Q < 5.8 ? 4 : 3, .5f); Nx++; } }
 	else if (Script == TEXT("garage")) // in and out by the big door: on foot, then in three cars; and what bounces
 	{
 		Long = 200.; static int32 I = 0; static TWeakObjectPtr<ADHCar> V; static float Lo = 1e9f, Hi = -1e9f; static const TCHAR* Kd[] = { TEXT("sedan"), TEXT("wedge"), TEXT("bigsuv") }; UDHState* St = UDHState::Get(this); if (St) St->bOwn = true; if (UDHGarage* Gg = UDHGarage::Get(this)) if (Stage == 0) Gg->Dress();

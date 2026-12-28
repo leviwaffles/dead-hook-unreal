@@ -103,7 +103,8 @@ def carpart(kind='solid'):
 def rain():
     b = B('M_Rain'); m = b.m; m.set_editor_property('blend_mode', U.BlendMode.BLEND_TRANSLUCENT); m.set_editor_property('translucency_lighting_mode', U.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL); m.set_editor_property('two_sided', True)
     uv = [b.e(U.MaterialExpressionTextureCoordinate, coordinate_index=i) for i in range(3)]; cam = b.flat(b.e(U.MaterialExpressionCameraPositionWS)); w = b.flat(b.e(U.MaterialExpressionWorldPosition))
-    x = b.custom('float4 r = DhRain(UV0, float4(UV1, UV2), Cam * .01, T, Rain); Fade = r.w; return r.xyz * 100. - W;', dict(UV0=uv[0], UV1=uv[1], UV2=uv[2], Cam=cam, W=w, T=b.e(U.MaterialExpressionTime), Rain=b.f('Rain', 1.)), [('Fade', F1)])
+    x = b.custom('float4 r = DhRain(UV0, float4(UV1, UV2), Cam * .01, T, Rain); float3 q = r.xyz * 100.; Fade = all(q > float3(440., -372., -60.)) && all(q < float3(5540., 2400., 440.)) ? 0. : r.w; return q - W;'  # none under the garage's own roof
+       , dict(UV0=uv[0], UV1=uv[1], UV2=uv[2], Cam=cam, W=w, T=b.e(U.MaterialExpressionTime), Rain=b.f('Rain', 1.)), [('Fade', F1)])
     v = b.e(U.MaterialExpressionVertexInterpolator); MEL.connect_material_expressions(x, 'Fade', v, '')
     o = b.custom('return A * (1. - abs(UV0.x * 2. - 1.)) * smoothstep(0., .3, UV0.y) * smoothstep(1., .6, UV0.y) * Strength;', dict(A=v, UV0=uv[0], Strength=b.f('strength', 1.1)), [], F1)
     b.out(x, '', MP.MP_WORLD_POSITION_OFFSET); b.out(o, '', MP.MP_OPACITY); b.out(b.c('tint', (.9, .93, 1.)), '', MP.MP_BASE_COLOR); b.out(b.f('rough', 1.), '', MP.MP_ROUGHNESS); b.out(b.c('floor', (.05, .055, .06)), '', MP.MP_EMISSIVE_COLOR); return b.done()

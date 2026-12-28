@@ -35,14 +35,14 @@ bool FDHMoves::Step(USkeletalMeshComponent* Mesh, float Dt, float S, bool bSit)
 	if (bCarry && !Blow) { P.L = FVector(-.21, 1.02, .42); P.R = FVector(.21, 1.02, .42); P.WL = P.WR = 1.f; P.Lean = -.06f; P.Twist = 0.f; }
 	if (Limp > 0.f) { P.WL = P.WR = 0.f; P.Lean = Limp; P.Twist = 0.f; }
 	if (bRide && bSit) { P.L = HandL; P.R = HandR; P.WL = P.WR = 1.f; P.FL = FootL; P.FR = FootR; P.WF = 1.f; P.Lean = Stoop; P.Twist = 0.f; }
-	P.Lean -= Hurt * .35f; P.Twist += Hurt * HurtSide * .6f; P.Pin = FMath::Clamp(Weight[1] + Weight[2], 0.f, 1.f);
+	P.Lean -= Hurt * .35f; P.Twist += Hurt * HurtSide * .6f; P.FistL = P.FistR = Guard; if (bCarry) P.FistL = P.FistR = .3f; if (bRide && bSit) P.FistL = P.FistR = .8f; P.Pin = FMath::Clamp(Weight[1] + Weight[2], 0.f, 1.f);
 	Fight = bGuard || Blow ? 3.f : FMath::Max(0.f, Fight - Dt); if (bEyes && !bSit && !bCarry && Limp <= 0.f)
 	{
 		const float T = FPlatformTime::Seconds() * 2.1, Sw = FMath::Sin(T) * .008f; FVector L(-.17, -.21 + Sw, .42), R(.16, -.23 - Sw, .36); if (bGuard) { L = FVector(-.10, -.12, .38); R = FVector(.10, -.14, .34); } const float Reach = FMath::SmoothStep(.18f, .5f, K) * (1.f - FMath::SmoothStep(.56f, 1.f, K)), Wind = FMath::SmoothStep(0.f, .18f, K) * (1.f - FMath::SmoothStep(.18f, .42f, K));
 		if (Blow == 1 || Blow == 2) { const double O = Blow == 2 ? 1. : -1.; FVector& H = Blow == 2 ? R : L; H = FMath::Lerp(H, FVector(O * .03, -.10, .80), double(Reach)) + FVector(O * .05, -.03, -.10) * Wind; (Blow == 2 ? L : R) += FVector(O * .03, .05, -.08) * Reach; }
 		else if (Blow == 3) R = FMath::Lerp(FMath::Lerp(FMath::Lerp(R, FVector(.34, .08, .14), double(FMath::SmoothStep(0.f, .3f, K))), FVector(-.10, -.26, .74), double(FMath::SmoothStep(.3f, .54f, K))), FVector(.16, -.23, .36), double(FMath::SmoothStep(.72f, 1.f, K))); else if (Blow == 4) { L = FMath::Lerp(L, FVector(-.13, -.20, .74), double(Reach)); R = FMath::Lerp(R, FVector(.13, -.20, .74), double(Reach)); }
 		float Wl = FMath::Min(1.f, Fight * 1.4f), Wr = Wl; if (bBar && Fight <= 0.f) { R = FVector(.25, -.50, .30); Wr = 1.f; } if (bGun && !Blow) { R = bAim ? FVector(0., -.145, .46) : FVector(.11, -.20, .42); L = R + FVector(-.015, -.035, 0.); Wl = Wr = 1.f; }
-		const float E = 1.f - FMath::Exp(-Dt * (bGun ? 16.f : 48.f)); EyeL = FMath::Lerp(EyeL, L, double(E)); EyeR = FMath::Lerp(EyeR, R, double(E)); auto Put = [&](const FVector& V) { const FVector Q = Mesh->GetComponentTransform().InverseTransformPosition(Eye.TransformPosition(FVector(V.Z, V.X, V.Y) * 100.)); return FVector(-Q.X, Q.Z, Q.Y) * .01; }; P.L = Put(EyeL); P.R = Put(EyeR); P.WL = Wl; P.WR = Wr; P.Twist = 0.f; P.Lean = 0.f;
+		const float E = 1.f - FMath::Exp(-Dt * (bGun ? 16.f : 48.f)); EyeL = FMath::Lerp(EyeL, L, double(E)); EyeR = FMath::Lerp(EyeR, R, double(E)); auto Put = [&](const FVector& V) { const FVector Q = Mesh->GetComponentTransform().InverseTransformPosition(Eye.TransformPosition(FVector(V.Z, V.X, V.Y) * 100.)); return FVector(-Q.X, Q.Z, Q.Y) * .01; }; P.L = Put(EyeL); P.R = Put(EyeR); P.WL = Wl; P.WR = Wr; P.Reach = 1.3f; P.FistL = Blow == 4 ? .15f : Wl; P.FistR = Blow == 4 ? .15f : Wr; P.Twist = 0.f; P.Lean = 0.f;
 	}
 	A->Pose = P; return bLands;
 }

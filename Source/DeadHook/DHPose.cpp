@@ -15,7 +15,8 @@ bool FDHPoseProxy::Evaluate(FPoseContext& Out)
 	{
 		const float W = I ? Pose.WR : Pose.WL; if (W < .01f) continue; const FCompactPoseBoneIndex U = Bone(I ? TEXT("Bip01-R-UpperArm") : TEXT("Bip01-L-UpperArm")), F = Bone(I ? TEXT("Bip01-R-Forearm") : TEXT("Bip01-L-Forearm")), H = Bone(I ? TEXT("Bip01-R-Hand") : TEXT("Bip01-L-Hand")); if (!U.IsValid() || !F.IsValid() || !H.IsValid()) continue;
 		FTransform A = C.GetComponentSpaceTransform(U), M = C.GetComponentSpaceTransform(F), E = C.GetComponentSpaceTransform(H); const FVector P = I ? Pose.R : Pose.L, Goal(-P.X * 100., P.Z * 100., P.Y * 100.), Pole = (A.GetLocation() + Goal) * .5 + FVector(I ? -28. : 28., -14., -34.);
-		AnimationCore::SolveTwoBoneIK(A, M, E, Pole, Goal, false, 1., 1.); T.Reset(); T.Add(FBoneTransform(U, A)); T.Add(FBoneTransform(F, M)); T.Add(FBoneTransform(H, E)); T.Sort([](const FBoneTransform& L, const FBoneTransform& R) { return L.BoneIndex < R.BoneIndex; }); C.LocalBlendCSBoneTransforms(T, W);
+		const FQuat Wrist = M.GetRotation().Inverse() * E.GetRotation(); AnimationCore::SolveTwoBoneIK(A, M, E, Pole, Goal, Pose.Reach > 1.f, 1., Pose.Reach); E.SetRotation((M.GetRotation() * Wrist).GetNormalized()); // the hand goes on in line with the arm
+	 T.Reset(); T.Add(FBoneTransform(U, A)); T.Add(FBoneTransform(F, M)); T.Add(FBoneTransform(H, E)); T.Sort([](const FBoneTransform& L, const FBoneTransform& R) { return L.BoneIndex < R.BoneIndex; }); C.LocalBlendCSBoneTransforms(T, W);
 	}
 	if (Pose.WF > .01f) for (int32 I = 0; I < 2; I++) // legs round a motorcycle: feet on the pegs, knees out and ahead
 	{
@@ -23,5 +24,10 @@ bool FDHPoseProxy::Evaluate(FPoseContext& Out)
 		FTransform A = C.GetComponentSpaceTransform(U), M = C.GetComponentSpaceTransform(F), E = C.GetComponentSpaceTransform(H); const FVector P = I ? Pose.FR : Pose.FL, Goal(-P.X * 100., P.Z * 100., P.Y * 100.), Pole = (A.GetLocation() + Goal) * .5 + FVector(I ? -14. : 14., 60., 26.);
 		AnimationCore::SolveTwoBoneIK(A, M, E, Pole, Goal, false, 1., 1.); T.Reset(); T.Add(FBoneTransform(U, A)); T.Add(FBoneTransform(F, M)); T.Add(FBoneTransform(H, E)); T.Sort([](const FBoneTransform& L, const FBoneTransform& R) { return L.BoneIndex < R.BoneIndex; }); C.LocalBlendCSBoneTransforms(T, Pose.WF);
 	}
-	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(C), Out.Pose); return bOk;
+	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(C), Out.Pose);
+	for (int32 I = 0; I < 2; I++) if (const float Fi = I ? Pose.FistR : Pose.FistL; Fi > .01f) for (int32 G = 0; G < 5; G++) for (int32 J = 0; J < 3; J++)
+	{
+		const FName Nm(*FString::Printf(TEXT("Bip01-%s-Finger%d%s"), I ? TEXT("R") : TEXT("L"), G, J == 0 ? TEXT("") : J == 1 ? TEXT("1") : TEXT("2"))); const int32 Ix = B.GetPoseBoneIndexForBoneName(Nm); if (Ix == INDEX_NONE) continue; const FCompactPoseBoneIndex Cx = B.MakeCompactPoseIndex(FMeshPoseBoneIndex(Ix)); if (!Cx.IsValid()) continue; FTransform& Xf = Out.Pose[Cx]; Xf.SetRotation((Xf.GetRotation() * FQuat(FVector(0, 0, 1), (G ? -1.25f : -.45f) * Fi)).GetNormalized());
+	}
+	return bOk;
 }
