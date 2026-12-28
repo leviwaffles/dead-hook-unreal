@@ -19,3 +19,4 @@
 - Whoever pays for somebody comes by car, to the yard or to the bus, and these meetings are always safe.
 - Danny's errands take real minutes, and he is not there meanwhile.
 - **Trust below (`DHDeep::Trust`).** Money spent, tolls, boxes delivered and cars stripped there raise it; blows lower it. From Regular on there is no toll and one stray blow is forgiven; Trusted gets 15 % back (One of them 25 %) and crews pay more; One of them has the strong ones fight on his side. Gambling and loans earn trust but give no money back, or it could be farmed.
+- The kept bus without armor is frail on purpose (`Toughness` .4 up to 3.1): eleven tons shrug off nearly every crash otherwise, and the armor would do nothing.
