@@ -20,3 +20,4 @@
 - Danny's errands take real minutes, and he is not there meanwhile.
 - **Trust below (`DHDeep::Trust`).** Money spent, tolls, boxes delivered and cars stripped there raise it; blows lower it. From Regular on there is no toll and one stray blow is forgiven; Trusted gets 15 % back (One of them 25 %) and crews pay more; One of them has the strong ones fight on his side. Gambling and loans earn trust but give no money back, or it could be farmed.
 - The kept bus without armor is frail on purpose (`Toughness` .4 up to 3.1): eleven tons shrug off nearly every crash otherwise, and the armor would do nothing.
+- **Same as the old game (2026-12-28).** Walking, views, car weight, springs and damage follow the Godot version number for number (`-Act=feel`, `-Act=garage` against `--play=feel`, `--play=drop`). The big garage door opens by itself; there is no key for it.
