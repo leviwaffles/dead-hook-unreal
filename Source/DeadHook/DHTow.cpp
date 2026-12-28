@@ -36,7 +36,7 @@ ADHCar* UDHTow::Candidate(float& WhichEnd) const
 	ADHCar* Best = nullptr; double Gap = 300.; const FVector H = Hook();
 	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It)
 	{
-		if (*It == Truck || It->bHitched || It->Sitter || It->bDriven || It->GetVelocity().Size() > 100.) continue;
+		if (*It == Truck || It->IsBike() || It->bHitched || It->Sitter || It->bDriven || It->GetVelocity().Size() > 100.) continue;
 		for (float S : { -1.f, 1.f }) { const double D = FVector::Dist2D(H, It->OnGround(FVector(0., 0., S * It->Size.X * .5))); if (D < Gap) { Gap = D; Best = *It; WhichEnd = S; } }
 	}
 	return Best;

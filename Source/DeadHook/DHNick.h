@@ -13,6 +13,8 @@ public:
 	ADHNick();
 	virtual void BeginPlay() override;
 	virtual void Tick(float Dt) override;
+	/** Off a motorcycle, through the air; he lies there for a moment. */
+	void Thrown(const FVector& Push, float Harm); float Lies = 0.f, LiesFor = 0.f;
 	void GetIn(ADHCar* C); void GetOut(bool bForce = false);
 	ADHCar* Nearest(float Within) const;
 	UPROPERTY() TObjectPtr<ADHCar> Car;

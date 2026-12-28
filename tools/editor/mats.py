@@ -119,7 +119,7 @@ def decal():
 M = {'surface': surface, 'road': lambda: ground(0), 'paint': lambda: ground(1), 'window': window, 'panes': panes, 'std': lambda: std('solid'), 'mask': lambda: std('mask'), 'clear': lambda: std('clear'), 'decal': decal, 'carpaint': carpaint, 'rain': rain, 'cloth': cloth, 'clothcut': lambda: cloth(True), 'carpart': carpart, 'carglass': lambda: carpart('glass')}
 made = {k: f() for k, f in M.items() if not only or k in only}
 path = {'surface': 'M_Surface', 'road': 'M_Road', 'paint': 'M_RoadPaint', 'window': 'M_Window', 'std': 'M_Std', 'mask': 'M_StdMask', 'clear': 'M_StdClear', 'decal': 'M_Decal'}
-CITY = 'city' in only; P = json.load(open(D + ('city_mats.json' if CITY else 'place.json'))); n = 0
+DEEP = 'deep' in only; CITY = DEEP or 'city' in only; P = json.load(open(D + ('deep_mats.json' if DEEP else 'city_mats.json' if CITY else 'place.json'))); n = 0
 def inst(name, parent, sc={}, ve={}, te={}, folder='/Game/Mat/I'):
     p = folder + '/' + name; i = EAL.load_asset(p) if EAL.does_asset_exist(p) else AT.create_asset(name, folder, U.MaterialInstanceConstant, U.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(i, EAL.load_asset('/Game/Mat/' + parent))

@@ -92,6 +92,9 @@ static TSharedPtr<FJsonObject> Book()
 	static TSharedPtr<FJsonObject> B; if (!B) { FString T; FFileHelper::LoadFileToString(T, *(FPaths::ProjectContentDir() / TEXT("Data/cars.json"))); FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(T), B); } return B;
 }
 
+TSharedPtr<FJsonObject> ADHCar::Data(const FString& W) { const TSharedPtr<FJsonObject>* D = nullptr; return Book() && Book()->TryGetObjectField(W, D) ? *D : TSharedPtr<FJsonObject>(); }
+USceneComponent* ADHCar::SeatOn() const { return Hull; }
+FVector ADHCar::SeatAt(int32 S) const { FVector P = DriverAt; if (S & 1) P.X = -P.X; if (S > 1) P.Z += .95; return Spot(P) + FVector(0., 0., 91. - 48.); }
 static TSharedPtr<FJsonObject> Spec(const FString& W) { const TSharedPtr<FJsonObject>* D = nullptr; return Book() && Book()->TryGetObjectField(W, D) ? (*D)->GetObjectField(TEXT("spec")) : nullptr; }
 int32 ADHCar::PayOf(const FString& W) { const auto S = Spec(W); double V = 300.; if (S) S->TryGetNumberField(TEXT("pay"), V); return int32(V); }
 FString ADHCar::NameOf(const FString& W) { const auto S = Spec(W); FString N = W; if (S) S->TryGetStringField(TEXT("name"), N); return N; }

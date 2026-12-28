@@ -34,5 +34,6 @@ bool FDHMoves::Step(USkeletalMeshComponent* Mesh, float Dt, float S, bool bSit)
 	if (bAim) { P.R = FVector(.12, 1.47 + Up * .5f, .62); P.L = FVector(.05, 1.43 + Up * .5f, .56); P.WL = P.WR = 1.f; P.Twist = 0.f; P.Lean = -Up * .4f; }
 	if (bCarry && !Blow) { P.L = FVector(-.21, 1.02, .42); P.R = FVector(.21, 1.02, .42); P.WL = P.WR = 1.f; P.Lean = -.06f; P.Twist = 0.f; }
 	if (Limp > 0.f) { P.WL = P.WR = 0.f; P.Lean = Limp; P.Twist = 0.f; }
+	if (bRide && bSit) { P.L = HandL; P.R = HandR; P.WL = P.WR = 1.f; P.FL = FootL; P.FR = FootR; P.WF = 1.f; P.Lean = Stoop; P.Twist = 0.f; }
 	P.Lean -= Hurt * .35f; P.Twist += Hurt * HurtSide * .6f; A->Pose = P; return bLands;
 }

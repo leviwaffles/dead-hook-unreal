@@ -50,7 +50,7 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Car") TObjectPtr<UPointLightComponent> Tail;
 
 	/** Takes everything about a kind of car from Content/Data/cars.json. */
-	UFUNCTION(BlueprintCallable, Category = "Car") void Configure(const FString& What, FLinearColor Colour, float HowOld, float HowDirty, bool bLaw);
+	UFUNCTION(BlueprintCallable, Category = "Car") virtual void Configure(const FString& What, FLinearColor Colour, float HowOld, float HowDirty, bool bLaw);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car") bool bPolice = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car") float Mass = 1680.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car") float Push = 11200.f;
@@ -59,7 +59,7 @@ public:
 	/** The gear on its back, for the tow truck. */
 	UPROPERTY() TObjectPtr<class UDHTow> Gear;
 	/** Whoever sits at the wheel and isn't the player. */
-	UPROPERTY() TObjectPtr<class ADHPerson> Sitter; UPROPERTY() TArray<TObjectPtr<class ADHPerson>> Riders; float Hp = 100.f, Toughness = 1.f; FString Title, Plate, StoryId; bool bLocked = true, bKeep = false, bMine = false, bHot = false, bAlarm = false; float Alarm = 0.f; int32 Room() const { return Kind == TEXT("tow") ? 0 : Mass > 2100.f ? 12 : 5; } FVector Trunk() const { return OnGround(FVector(0., .7, Size.X * .5 + .35)); }
+	UPROPERTY() TObjectPtr<class ADHPerson> Sitter; UPROPERTY() TArray<TObjectPtr<class ADHPerson>> Riders; float Hp = 100.f, Toughness = 1.f; FString Title, Plate, StoryId; bool bLocked = true, bKeep = false, bMine = false, bHot = false, bAlarm = false; float Alarm = 0.f; int32 Room() const { return Kind == TEXT("tow") || IsBike() ? 0 : Mass > 2100.f ? 12 : 5; } FVector Trunk() const { return OnGround(FVector(0., .7, Size.X * .5 + .35)); }
 	static int32 PayOf(const FString& What); static FString NameOf(const FString& What);
 	/** On the network: its number, whether another PC works it out, whether it is somebody's own; and the place it was parked in. */
 	uint32 Net = 0, ParkId = 0; bool bPuppet = false, bTheirs = false; FVector ParkedAt = FVector(0);
@@ -68,7 +68,9 @@ public:
 	FVector OnGround(const FVector& P) const { return GetActorTransform().TransformPosition(Spot(P)); }
 	void SetGround(const FVector& G, const FQuat& Q); void SetHitched(bool bOn); void Roll(float Angle, bool bAll, bool bBack); void BeaconGlow(float G); void SetSitter(ADHPerson* P);
 	/** The most the front wheels turn at this speed. */
-	float Lock() const; void Freeze(bool bOn);
+	virtual float Lock() const; void Freeze(bool bOn);
+	/** What a motorcycle does otherwise. Laden: somebody lies across the back of it. bUpFront: the rider pulls the front wheel up. */
+	virtual bool IsBike() const { return false; } virtual USceneComponent* SeatOn() const; virtual FVector SeatAt(int32 Seat) const; UPROPERTY() TObjectPtr<class ADHPerson> Laden; bool bUpFront = false; static TSharedPtr<class FJsonObject> Data(const FString& What);
 
 	float Throttle = 0.f, Brake = 0.f, Steer = 0.f; bool bHandbrake = false, bDriven = false;
 	/** Forward speed in metres a second. */
@@ -78,9 +80,9 @@ public:
 private:
 public:
 	double HullZ() const { return ((Belt + Rock) * .5 + .05) * 100.; }
-	void Show(); void Lamps(float BrakeNow); void Drive(float Dt);
+	virtual void Show(); virtual void Lamps(float BrakeNow); virtual void Drive(float Dt);
 	float SteerNow = 0.f, Clock = 0.f, SirenAt = 0.f, Spin[4] = {}, Comp[4] = { .14f, .14f, .14f, .14f }, Turn[4] = {}, Path = 0.f; FVector LastV = FVector(0); int32 Idle = 0;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HeadMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> TailMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BeaconMat;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BarMats; UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> BarLights; UPROPERTY() TObjectPtr<class UAudioComponent> Engine; UPROPERTY() TObjectPtr<class UAudioComponent> Siren; UPROPERTY() TObjectPtr<class UAudioComponent> Skid;
-	void PoliceKit(); void Sounds(float Dt); float Slip = 0.f;
+	virtual void PoliceKit(); virtual void Sounds(float Dt); float Slip = 0.f;
 };
