@@ -96,7 +96,7 @@ void ADHNick::Tick(float Dt)
 	Super::Tick(Dt); { ADHTown* T = ADHTown::Get(this); if (!T || T->Ready()) Clock += Dt; } if (Snapped < Snaps.Num() && Clock >= Snaps[Snapped]) FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ProjectDir(), FString::Printf(TEXT(".cache/shots/%s_%d.png"), Script.IsEmpty() ? TEXT("auto") : *Script, ++Snapped)), true, false); ADHCity* City = ADHCity::Get(this); bool bTow = false; APlayerController* PC = Cast<APlayerController>(GetController()); if (!PC) return;
 	float F = 0.f, R = 0.f, Lx = 0.f, Ly = 0.f, Gas = 0.f, Stop = 0.f; bool bHeldL = false, bRun = false, bHand = false, bUse = false, bUseDown = false, bTowDown = false, bHitL = false, bHitR = false; bBlock = bAiming = false; UDHState* St = UDHState::Get(this); ADHStory* Story = ADHStory::Get(this);
 	auto On = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; auto Ax = [PC](const FKey& K) { const float V = PC->GetInputAnalogKeyState(K); return FMath::Abs(V) < .16f ? 0.f : V; };
-	const bool bMonkey = Script == TEXT("monkey") || Script == TEXT("flow"); if (bMonkey) SetTickableWhenPaused(true); const bool bKeys = Script.IsEmpty() || bMonkey; if (bMonkey) Act(City, F, R, Gas, Stop, bHand, bRun); if (bMenu && bKeys) {} else if (bKeys)
+	const bool bMonkey = Script == TEXT("monkey") || Script == TEXT("flow"); if (bMonkey) SetTickableWhenPaused(true); const bool bKeys = Script.IsEmpty() || bMonkey || Script == TEXT("armkeys"); if (Script == TEXT("armkeys")) PressArms(); if (bMonkey) Act(City, F, R, Gas, Stop, bHand, bRun); if (bMenu && bKeys) {} else if (bKeys)
 	{
 		F = float(On(EKeys::W) || On(EKeys::Up)) - float(On(EKeys::S) || On(EKeys::Down)); R = float(On(EKeys::D) || On(EKeys::Right)) - float(On(EKeys::A) || On(EKeys::Left)); Gas = FMath::Max(F, 0.f); Stop = FMath::Max(-F, 0.f);
 		F = FMath::Clamp(F + Ax(EKeys::Gamepad_LeftY), -1.f, 1.f); R = FMath::Clamp(R + Ax(EKeys::Gamepad_LeftX), -1.f, 1.f); Gas = FMath::Max(Gas, PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)); Stop = FMath::Max(Stop, PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis));
@@ -181,6 +181,27 @@ void ADHNick::Offers(TArray<FDHOffer>& E, TArray<FDHOffer>& F)
 }
 
 /** Scripted runs for the tests: tow, chase, town, drive and walk. */
+/** The keys of the weapons, pressed as a player does: tap X, tap again, hold and point, the wheel of the mouse, shoot, R, a blow, a held one. */
+void ADHNick::PressArms()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController()); UDHState* Q = UDHState::Get(this); if (!PC || !Q || !Q->bTest) return; auto Key = [&](const FKey& K, bool bDown) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, bDown ? IE_Pressed : IE_Released, bDown ? 1.f : 0.f)); }; const double T = Clock - StageAt; static bool bGood = true;
+	auto Say = [&](const TCHAR* W, bool b) { bGood &= b; UE_LOG(LogTemp, Display, TEXT("HELP KEYS %s: %s (hand '%s', loaded %d, slow %.2f)"), W, b ? TEXT("PASS") : TEXT("FAIL"), *Q->Hand, Q->Loaded(TEXT("revolver")), GetWorld()->GetWorldSettings()->GetEffectiveTimeDilation()); }; auto Go = [&] { Stage++; StageAt = Clock; };
+	switch (Stage)
+	{
+	case 0: if (Clock > 2.) { Q->Start = 0; for (const TCHAR* Id : { TEXT("sledge"), TEXT("chain"), TEXT("revolver") }) Q->GiveArm(Id); Q->Stock.Add(TEXT("revolver"), 20); Q->TakeShots(TEXT("revolver"), 12); Put(FVector(-2000., 3800., 100.), 0.f); Go(); } break;
+	case 1: if (T > 1.) { Key(EKeys::X, true); Go(); } break; case 2: if (T > .08) { Key(EKeys::X, false); Go(); } break;
+	case 3: if (T > .3) { Say(TEXT("a tap draws the crowbar"), Q->Hand == TEXT("crowbar")); Key(EKeys::X, true); Go(); } break; case 4: if (T > .08) { Key(EKeys::X, false); Go(); } break;
+	case 5: if (T > .3) { Say(TEXT("a tap puts it away"), Q->Hand.IsEmpty()); Key(EKeys::X, true); Go(); } break;
+	case 6: if (T > .27) { Say(TEXT("holding opens the ring"), bRing); Point = FVector2D(-.58, .81); Go(); } break;
+	case 7: if (T > .05) { Say(TEXT("it points at the revolver"), PickArm == TEXT("revolver")); Key(EKeys::X, false); Go(); } break;
+	case 8: if (T > .4) { Say(TEXT("letting go takes it"), Q->Hand == TEXT("revolver") && !bRing && GetWorld()->GetWorldSettings()->GetEffectiveTimeDilation() > .9f); Key(EKeys::R, true); Go(); } break; case 9: if (T > .1) { Key(EKeys::R, false); Go(); } break;
+	case 10: if (T > 3.8) { Say(TEXT("R loads five"), Q->Loaded(TEXT("revolver")) == 5); Key(EKeys::LeftMouseButton, true); Go(); } break; case 11: if (T > .1) { Key(EKeys::LeftMouseButton, false); Go(); } break;
+	case 12: if (T > .5) { Say(TEXT("a click fires one"), Q->Loaded(TEXT("revolver")) == 4 && Q->Shots.FindRef(TEXT("revolver")) == 11); Key(EKeys::MouseScrollDown, true); Go(); } break; case 13: if (T > .05) { Key(EKeys::MouseScrollDown, false); Go(); } break;
+	case 14: if (T > .4) { Say(TEXT("the mouse wheel takes the next"), Q->Hand == TEXT("crowbar")); Key(EKeys::LeftMouseButton, true); Go(); } break; case 15: if (T > .1) { Say(TEXT("a click swings it"), Moves.Blow == 3 && Moves.Act == TEXT("bar")); Go(); } break;
+	case 16: if (T > 1.5) { Say(TEXT("held down it winds up"), Charge > .35f); Key(EKeys::LeftMouseButton, false); Go(); } break; case 17: if (T > .06) { Say(TEXT("and lands heavy"), Moves.Blow == 3 && Moves.bHeavy); UE_LOG(LogTemp, Display, TEXT("HELP KEYS all: %s"), bGood ? TEXT("PASS") : TEXT("FAIL")); Go(); } break;
+	case 18: if (T > .5) { Go(); FPlatformMisc::RequestExit(false); } break; default: break;
+	}
+}
 void ADHNick::Act(ADHCity* City, float& F, float& R, float& Gas, float& Stop, bool& bHand, bool& bRun)
 {
 	APlayerController* PC = Cast<APlayerController>(GetController()); const double T = Clock, In = T - StageAt; double Long = 12.; auto Next = [&](const TCHAR* Say) { UE_LOG(LogTemp, Display, TEXT("ACT %s stage %d done at %.1f: %s"), *Script, Stage, T, Say); Stage++; StageAt = T; };
