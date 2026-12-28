@@ -23,7 +23,7 @@ public:
 	int32 Signal(bool bAvenue) const;
 	ADHNick* Nick() const; ADHCar* Spawn(const FString& Kind, const FVector2D& At, const FVector2D& Way, bool bLaw, FLinearColor Colour);
 	void Links(const FIntVector& K, TArray<FIntVector>& Out) const; void Nearest(ADHPerson* P);
-	void Crime(float Much, const FVector& Where, const FString& Say); void Struck(ADHPerson* P, ADHCar* By, float Speed); void Crashed(ADHCar* C, float Hard); void Dropped(ADHCar* C); void Grabbing(float Dt); void Mount(ADHCar* C); void Took(ADHCar* C); void Tell(const FString& What, float Long = 4.f);
+	/** They are after him from now on, at least this much. */ void Alert(float H, const FVector& At) { Heat = FMath::Max(Heat, H); Unseen = 0.f; LastSeen = At; }	void Crime(float Much, const FVector& Where, const FString& Say); void Struck(ADHPerson* P, ADHCar* By, float Speed); void Crashed(ADHCar* C, float Hard); void Dropped(ADHCar* C); void Grabbing(float Dt); void Mount(ADHCar* C); void Took(ADHCar* C); void Tell(const FString& What, float Long = 4.f);
 	void Sound(const TCHAR* Name, const FVector& At, float Loud, float Pitch = 1.f); UAudioComponent* Loop(const TCHAR* Name, USceneComponent* On, float Far);
 	bool Sees(const FVector& From, double Reach) const;
 	float Heat = 0.f, Caught = 0.f, Fade = 0.f; int32 Night = 0, Wanted = 0, Delivered = 0; int32 Cash() const; bool bHospital = false; bool bSeen = false; FVector LastSeen = FVector(0); FString Message; float MessageFor = 0.f;

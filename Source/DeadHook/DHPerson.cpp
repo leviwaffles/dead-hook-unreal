@@ -1,4 +1,5 @@
 #include "DHPerson.h"
+#include "DHArms.h"
 #include "DHNet.h"
 #include "DHBike.h"
 #include "DHCity.h"
@@ -56,6 +57,11 @@ bool ADHPerson::Hurt(float Much, const FVector& Way, bool bDeadly)
 	if (bPlayerBody) { if (UDHNet* Nt = UDHNet::Get(this)) Nt->Ouch(this, Much * .5f, Way); return false; } if (Mood == Down || Mood == Held || Mood == Stowed) return false; if (bPuppet) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Claim(this); Hp -= Much; Moves.Hurt = 1.f; Moves.HurtSide = FMath::RandBool() ? 1.f : -1.f; Voice(TEXT("hurt")); GetCharacterMovement()->Velocity += Way * 160.; Pause = FMath::Max(Pause, .35f);
 	if (Hp <= 0.f) { Voice(TEXT("fall")); KnockDown(Way * 260. + FVector(0, 0, 130.), bDeadly); return true; } if (Mood == EMood::Ride) return false;
 	if (bCop || bFoe || (!bKeep && Throat == 0 && !bWoman)) { ADHNick* N = ADHCity::Get(this) ? ADHCity::Get(this)->Nick() : nullptr; if (!bCop && N) Attack(N); } else if (!bKeep) { Mood = Flee; Danger = GetActorLocation() - Way * 300.; Fear = 14.f; Voice(TEXT("fear")); } return false;
+}
+void ADHPerson::Take(const FString& Blow, const FVector& Way, bool bHeavy)
+{
+	if (bPlayerBody || Blow.IsEmpty()) return; if (Mood == Down) { FVector V = Blow == TEXT("bar2") ? FVector(55, 80, 25) : Blow == TEXT("bar") ? FVector(70, -85, 25) : FVector(90, 0, 25); if (const FVector* F = FDHArms::Falls(Blow)) V = *F; const FVector Across = FVector(0, 0, 1) ^ Way; /* down the way he was hit */ GetMesh()->AddImpulseToAllBodiesBelow(Way * V.X * 1.2 + Across * V.Y * 1.2 + FVector(0, 0, V.Z * 1.2), TEXT("Bip01-Spine1"), true, true); return; }
+	const FVector4f* T = FDHArms::Takes(Blow); const float Push = (T ? T->Z * (bHeavy ? 1.3f : 1.f) : bHeavy ? 4.6f : 2.6f) * 100.f, Stun = FMath::Max(bHeavy ? 1.05f : .34f, T ? T->W : 0.f); if (Mood != EMood::Ride) GetCharacterMovement()->Velocity = Way * Push; Pause = FMath::Max(Pause, Stun); if (T) Moves.HurtSide = T->X > 0.f ? 1.f : -1.f; Moves.Hurt = 1.f;
 }
 void ADHPerson::Pick(USceneComponent* By)
 {

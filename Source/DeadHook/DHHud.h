@@ -9,7 +9,7 @@ class ADHHud : public AHUD
 {
 	GENERATED_BODY()
 public:
-	virtual void DrawHUD() override; virtual void BeginPlay() override; void Open(const FString& What); FString Page;
+	virtual void DrawHUD() override; void Weapons(class ADHNick& N, class UDHState& Q); float RingIn = 0.f; UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> Pics; virtual void BeginPlay() override; void Open(const FString& What); FString Page;
 private:
 	struct FItem { FString Left, Right, Under; bool bOn = true; TFunction<void()> Do; TFunction<void(int32)> Turn; };
 	enum EFace { Plain, Bold, Big, Neon }; UPROPERTY() TObjectPtr<class UFont> Faces[4]; UPROPERTY() TArray<TObjectPtr<UObject>> Hold; UPROPERTY() TObjectPtr<class ACameraActor> Cam; UPROPERTY() TObjectPtr<class UAudioComponent> Music; FString Playing, Back; int32 Station = 0, Track = 0; float DialFor = 0.f;

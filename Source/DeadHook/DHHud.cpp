@@ -1,4 +1,6 @@
 #include "DHHud.h"
+#include "DHArms.h"
+#include "Engine/Texture2D.h"
 #include "DHBus.h"
 #include "Containers/Ticker.h"
 #include "DHDeep.h"
@@ -125,10 +127,10 @@ void ADHHud::Map()
 }
 void ADHHud::Play()
 {
-	const ADHNick* N = Cast<ADHNick>(GetOwningPawn()); ADHCity* C = ADHCity::Get(this); ADHStory* Y = ADHStory::Get(this); UDHState* Q = UDHState::Get(this); if (!N || !C || !Q) return; const float W = Canvas->SizeX / S, T = GetWorld()->GetTimeSeconds();
+	ADHNick* N = Cast<ADHNick>(GetOwningPawn()); ADHCity* C = ADHCity::Get(this); ADHStory* Y = ADHStory::Get(this); UDHState* Q = UDHState::Get(this); if (!N || !C || !Q) return; const float W = Canvas->SizeX / S, T = GetWorld()->GetTimeSeconds();
 	if (Y && Y->Phase == ADHStory::Play && !Y->Objective.IsEmpty()) for (int32 K = 0; K < 36; K++) Box(FMath::RoundToFloat(K * 20.f * S), 0, FMath::RoundToFloat((K + 1) * 20.f * S) - FMath::RoundToFloat(K * 20.f * S), 190.f * S, FLinearColor(0, 0, 0, .62f * (1.f - K / 36.f))); Text(TEXT("$") + UDHState::Money(Q->Cash), 48.f, 34.f, 44.f, Green, Bold); float Yy = 92.f; if (Y && Y->Phase == ADHStory::Play && !Y->Objective.IsEmpty()) { Yy += Text(Y->Objective, 48.f, Yy, 32.f, Paper, Bold, 0.f, 620.f).Y; if (!Y->Tip.IsEmpty()) Yy += Text(Y->Tip, 48.f, Yy, 26.f, Dimmed, Plain, 0.f, 560.f).Y; if (Y->Clock > 0.f) { Text(FString::Printf(TEXT("%d:%02d"), int32(Y->Clock) / 60, int32(Y->Clock) % 60), 48.f, Yy + 2.f, 42.f, Y->Clock < 15.f ? Red : Amber, Bold); Yy += 50.f; } if (Y->Bar >= 0.f) { Text(Y->BarName, 48.f, Yy + 4.f, 24.f, Dimmed); Box(48.f * S, (Yy + 36.f) * S, 320.f * S, 9.f * S, FLinearColor(0, 0, 0, .6f)); Box(48.f * S, (Yy + 36.f) * S, 320.f * S * FMath::Clamp(Y->Bar, 0.f, 1.f), 9.f * S, Amber); } }
 	if (N->Car) { Text(FString::Printf(TEXT("%d"), FMath::RoundToInt(FMath::Abs(N->Car->Speed) * 2.237f)), W - 112.f, 962.f, 74.f, Paper, Bold, 1.f); Text(TEXT("MPH"), W - 100.f, 1000.f, 28.f, Dimmed); Box((W - 268.f) * S, 1046.f * S, 220.f * S, 7.f * S, FLinearColor(0, 0, 0, .6f)); Box((W - 268.f) * S, 1046.f * S, 220.f * S * N->Car->Hp * .01f, 7.f * S, N->Car->Hp < 30.f ? Red : Dimmed); if (!N->Car->bLightsOn) Text(TEXT("LIGHTS OFF"), W - 268.f, 1010.f, 22.f, Amber); }
-	else { if (N->Hp < 99.f) { Box(48.f * S, 1040.f * S, 260.f * S, 10.f * S, FLinearColor(0, 0, 0, .6f)); Box(48.f * S, 1040.f * S, 260.f * S * N->Hp * .01f, 10.f * S, Red); } if (Q->Hand == TEXT("pistol")) Text(FString::Printf(TEXT("Revolver  %d"), Q->Ammo), W - 48.f, 1010.f, 32.f, Paper, Plain, 1.f); else if (Q->Hand == TEXT("bat")) Text(TEXT("Bat"), W - 48.f, 1010.f, 32.f, Paper, Plain, 1.f); if (N->bAiming) { Box(Canvas->SizeX * .5f - 2, Canvas->SizeY * .5f - 2, 4, 4, Paper); } }
+	else { if (N->Hp < 99.f) { Box(48.f * S, 1040.f * S, 260.f * S, 10.f * S, FLinearColor(0, 0, 0, .6f)); Box(48.f * S, 1040.f * S, 260.f * S * N->Hp * .01f, 10.f * S, Red); } Weapons(*N, *Q); }
 	float Py = 800.f; for (const FString& H : { N->Hint, N->Hint2 }) if (!H.IsEmpty()) { const FString Key = H.Left(1), Rest = H.Mid(1).TrimStart(); if (Key != TEXT("E") && Key != TEXT("F")) { Text(H, W * .5f, Py, 32.f, Fade(Paper, .9f), Plain, .5f); Py += 46.f; continue; } const FVector2D Z = Size(Rest, 32.f, Plain); const float X = W * .5f - (Z.X + 54.f) * .5f; Box(X * S, Py * S, 40.f * S, 40.f * S, FLinearColor(0, 0, 0, .75f)); Box(X * S, (Py + 37.f) * S, 40.f * S * (N->HoldPart > 0.f ? N->HoldPart : 1.f), 3.f * S, Amber); Box((X + 46.f) * S, Py * S, (Z.X + 16.f) * S, 40.f * S, FLinearColor(0, 0, 0, .55f)); Text(Key, X + 20.f, Py + 1.f, 32.f, Amber, Bold, .5f); Text(Rest, X + 54.f, Py, 32.f, Paper); Py += 48.f; }
 	if (Y && Y->Phase == ADHStory::Play && Y->bMarker) // where to go, at the edge of the picture when it is behind
 	{
@@ -153,6 +155,29 @@ void ADHHud::Mood()
 	DialFor -= GetWorld()->GetDeltaSeconds(); if (DialFor > 0.f && bCar) Text(Nm[Station], Canvas->SizeX / S * .5f, 690.f, 34.f, Fade(Amber, DialFor * 2.f), Bold, .5f); const bool bRadio = bCar && C->Wanted == 0 && Station < 3; if (bRadio && Playing.StartsWith(TEXT("radio")) && (!Music || !Music->IsPlaying())) Track = (Track + 1) % 5; const FString Want = C->Wanted > 0 ? TEXT("music_chase") : bRadio ? FString::Printf(TEXT("radio_%s_%d"), St[Station], Track) : TEXT("music_ambient");
 	if (Want != Playing || (!bRadio && Music && !Music->IsPlaying())) { Playing = Want; if (Music) Music->FadeOut(1.2f, 0.f); USoundWave* W = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Sound/%s.%s"), *Want, *Want), nullptr, LOAD_NoWarn | LOAD_Quiet); Music = nullptr; if (W) { W->bLooping = !bRadio; Music = UGameplayStatics::SpawnSound2D(this, W, 1.f); if (Music) { Music->bAutoDestroy = false; Music->bIsUISound = true; Music->FadeIn(1.5f, 1.f); } } } if (Music) Music->SetVolumeMultiplier(FMath::Max(.001f, Q->Music * (bRadio ? 1.f : .8f)));
 }
+/** Shots and the cross; and held X: everything he has on him in a ring, with a picture and what is left in it. */
+void ADHHud::Weapons(ADHNick& N, UDHState& Q)
+{
+	const FLinearColor Pale(FColor(219, 227, 235)), Sodium(FColor(255, 143, 46)); const float Wd = Canvas->SizeX / S, Cx = Wd * .5f, Cy = 540.f; const FDHArm* A = FDHArms::Get(Q.Hand);
+	if (A && A->bGun)
+	{
+		const float Per = 540.f / FMath::Tan(FMath::DegreesToRadians(GetOwningPlayerController()->PlayerCameraManager->GetFOVAngle() * .5f)) * (Canvas->SizeX / float(Canvas->SizeY)), Gap = (3.f + (A->Wide > 0.f ? A->Wide : .004f) * Per) * (1.25f - .25f * N.Moving().Steady);
+		for (int32 I = 0; I < 2; I++) { const float T = I ? 2.f : 4.f, X = I ? 0.f : 1.f, L = 8.f + X * 2.f, G = Gap - X; const FLinearColor C = I ? Pale : FLinearColor(0, 0, 0, .45f); Box((Cx - T * .5f) * S, (Cy - G - L) * S, T * S, L * S, C); Box((Cx - T * .5f) * S, (Cy + G) * S, T * S, L * S, C); Box((Cx - G - L) * S, (Cy - T * .5f) * S, L * S, T * S, C); Box((Cx + G) * S, (Cy - T * .5f) * S, L * S, T * S, C); }
+		const int32 In = Q.Loaded(A->Id); Text(A->Name + TEXT("   ") + (N.Loading > 0.f ? FString(TEXT("Loading")) : FString::Printf(TEXT("%d in it, %d on you"), In, Q.Shots.FindRef(A->Id) - In)), 64.f, 956.f, 24.f, Pale, Bold);
+	}
+	else if (A && N.ShowFor > 0.f && Q.Carry.Num()) Text(A->Name, 64.f, 956.f, 24.f, Fade(Pale, N.ShowFor * 2.f), Bold);
+	RingIn = FMath::FInterpConstantTo(RingIn, N.bRing ? 1.f : 0.f, FApp::GetDeltaTime(), 9.f); if (RingIn <= 0.f) return; const float K = RingIn; Box(0, 0, Canvas->SizeX, Canvas->SizeY, FLinearColor(0, 0, 0, .45f * K)); const TArray<FString> All = Q.ArmSlots(); const float Part = 2.f * PI / All.Num(); const FVector2D C(Cx, Cy); auto Dirn = [](float R) { return FVector2D(FMath::Cos(R), FMath::Sin(R)); };
+	auto Quad4 = [&](const FVector2D& P0, const FVector2D& P1, const FVector2D& P2, const FVector2D& P3, const FLinearColor& Cl) { for (int32 H = 0; H < 2; H++) { FCanvasTriangleItem T(P0 * S, (H ? P2 : P1) * S, (H ? P3 : P2) * S, GWhiteTexture); T.SetColor(Cl); T.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(T); } };
+	for (int32 I = 0; I < All.Num(); I++)
+	{
+		const FString& Id = All[I]; const bool bOn = Id == N.PickArm; const float Mid = -PI * .5f + I * Part, Far = (372.f + (bOn ? 14.f : 0.f)) * FMath::Lerp(.92f, 1.f, K); const int32 Steps = 48 / All.Num() + 4; const FLinearColor Bg = bOn ? FLinearColor(.010f, .0125f, .017f, .94f * K) : FLinearColor(.0023f, .0028f, .0036f, .86f * K);
+		for (int32 J = 0; J < Steps; J++) { const float A0 = float(J) / Steps - .5f, A1 = float(J + 1) / Steps - .5f; const FVector2D O0 = Dirn(Mid + Part * A0 * .985f), O1 = Dirn(Mid + Part * A1 * .985f); Quad4(C + O0 * Far, C + O1 * Far, C + Dirn(Mid + Part * A1 * .965f) * 118., C + Dirn(Mid + Part * A0 * .965f) * 118., Bg); if (bOn) Quad4(C + O0 * (Far - 2.5), C + O1 * (Far - 2.5), C + O1 * (Far + 2.5), C + O0 * (Far + 2.5), Fade(Sodium, K)); }
+		const FVector2D At = C + Dirn(Mid) * 245.; const FString Pn = TEXT("/Game/Arms/Pic_") + Id + TEXT(".Pic_") + Id; TObjectPtr<UTexture2D>* Pc = Pics.Find(Id); if (!Pc) Pc = &Pics.Add(Id, Id.IsEmpty() ? nullptr : LoadObject<UTexture2D>(nullptr, *Pn, nullptr, LOAD_NoWarn | LOAD_Quiet)); if (*Pc && (*Pc)->GetResource()) { const FVector2D Z = FVector2D(204, 136) * (bOn ? 1.08 : 1.); FCanvasTileItem T((At - Z * .5 - FVector2D(0, 26)) * S, (*Pc)->GetResource(), Z * S, FLinearColor(1, 1, 1, K * (bOn ? 1.f : .72f))); T.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(T); }
+		const FDHArm* B = FDHArms::Get(Id); Text(B ? B->Name : FString(TEXT("Bare hands")), At.X, At.Y + (*Pc ? 38.f : -18.f), 29.f, Fade(Pale, K), Bold, .5f); FString Sub; if (B && B->bGun) { const int32 In = Q.Loaded(Id), On = Q.Shots.FindRef(Id) - In; Sub = In + On <= 0 ? FString(TEXT("No shots")) : FString::Printf(TEXT("%d loaded, %d more"), In, On); } else if (B && B->Life && B->Life - Q.Worn.FindRef(Id) <= 12) Sub = TEXT("Nearly broken"); Text(Sub, At.X, At.Y + 70.f, 24.f, Fade(Sub == TEXT("No shots") ? Red : Sodium, K), Plain, .5f);
+	}
+	const FDHArm* B = FDHArms::Get(N.PickArm); const FString Ab = B ? B->About : FString(TEXT("Nothing in your hands. Nobody minds")); Text(Ab, Cx, Cy - (Ab.Len() > 24 ? 40.f : 14.f), 22.f, Fade(Pale, .85f * K), Plain, .5f, 176.f); Text(FString(TEXT("Point, then let go of X")) + (All.Num() <= 2 ? TEXT(".   The pawnshop sells more") : TEXT("")), Cx, Cy + 398.f, 24.f, Fade(Pale, .8f * K), Plain, .5f);
+}
+
 void ADHHud::DrawHUD()
 {
 	if (bDrawing) return; TGuardValue<bool> In(bDrawing, true); Super::DrawHUD(); if (!Canvas || FCString::Strifind(FCommandLine::Get(), TEXT("Shots="))) return; S = Canvas->SizeY / 1080.f; UDHState* Q = UDHState::Get(this); ADHTown* T = ADHTown::Get(this); ADHNick* N = Cast<ADHNick>(GetOwningPawn()); APlayerController* PC = GetOwningPlayerController(); if (!Q || !N || !PC) return; if (UDHGarage* G = UDHGarage::Get(this)) if (!G->Page.IsEmpty()) { Back = TEXT(""); Open(G->Page); G->Page.Reset(); }

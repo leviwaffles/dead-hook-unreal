@@ -1,4 +1,5 @@
 #include "DHBus.h"
+#include "DHArms.h"
 #include "DHBank.h"
 #include "DHBike.h"
 #include "DHCar.h"
@@ -188,8 +189,7 @@ void ADHBus::Cage()
 }
 void ADHBus::Locker()
 {
-	FDHSheet Q; UDHState* St = S(); Q.Title = TEXT("The locker"); auto Hold = [&](const TCHAR* Nm, const TCHAR* Id, bool bHas, const TCHAR* W) { const FString I = Id; Q.Rows.Add({ Nm, St->Hand == I ? FString(TEXT("in your hand")) : bHas ? FString() : FString(TEXT("not here yet")), W, bHas, [this, I] { S()->Hand = I; Locker(); } }); }; Hold(TEXT("Fists"), TEXT(""), true, TEXT("They come with you anyway")); Hold(TEXT("Baseball bat"), TEXT("bat"), St->Arms.Contains(TEXT("bat")), TEXT("The pawn shop sells them")); Hold(TEXT("Revolver"), TEXT("pistol"), St->Arms.Contains(TEXT("pistol")), TEXT("From under the dryers"));
-	if (St->Arms.Contains(TEXT("pistol"))) Q.Rows.Add({ TEXT("Twelve rounds"), TEXT("$45"), TEXT("Cheaper by the case"), St->Cash >= 45, [this] { if (S()->Pay(45)) { S()->Ammo += 12; S()->Keep(); C()->Sound(TEXT("clank"), N()->Where(), .3f, 1.8f); } Locker(); } }); Q.Foot = FString::Printf(TEXT("$%s, %d rounds"), *UDHState::Money(St->Cash), St->Ammo); Q.Cancel = [] {}; Y()->Ask(Q);
+	FDHArms::Rack(this);
 }
 
 // ---- Danny's errands ------------------------------------------------------------------------------------------------------------

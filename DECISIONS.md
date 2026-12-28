@@ -21,3 +21,10 @@
 - **Trust below (`DHDeep::Trust`).** Money spent, tolls, boxes delivered and cars stripped there raise it; blows lower it. From Regular on there is no toll and one stray blow is forgiven; Trusted gets 15 % back (One of them 25 %) and crews pay more; One of them has the strong ones fight on his side. Gambling and loans earn trust but give no money back, or it could be farmed.
 - The kept bus without armor is frail on purpose (`Toughness` .4 up to 3.1): eleven tons shrug off nearly every crash otherwise, and the armor would do nothing.
 - **Same as the old game (2026-12-28).** Walking, views, car weight, springs and damage follow the Godot version number for number (`-Act=feel`, `-Act=garage` against `--play=feel`, `--play=drop`). The big garage door opens by itself; there is no key for it.
+
+## Weapons (2026-12-28)
+- All sixteen come out of the original: `scenes/ue_arms.tscn` there writes models and tables, `tools/arms.py` and `tools/editor/arms.py` bring them in, `Content/Data/arms.json` holds the numbers and the poses. Change a number there, not in the code.
+- `DHArms` tables, counters, rack and bench; `DHSwing` blows, shots, loading, the ring of X; `DHMoves::Stance/Hold` the hands on the thing.
+- Nobody dies of a shot, as in the original. Old saves: "pistol" is the revolver, the one number of rounds went to its box at home.
+- Left out: the sledge on gates and jobs, forcing cars faster with some tools, the sandbag, dropped guns, a friend's weapon over the network.
+- Tests: `./logic.sh arms`, pictures `./ui.sh armpics`.
