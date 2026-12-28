@@ -12,6 +12,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Components/BoxComponent.h"
+#include "Physics/PhysicsInterfaceCore.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -83,8 +84,8 @@ void ADHCar::BeginPlay()
 			UTextRenderComponent* T = NewObject<UTextRenderComponent>(this); T->SetupAttachment(Hull); T->RegisterComponent(); T->SetText(FText::FromString(Say[L])); T->SetHorizontalAlignment(EHTA_Center); T->SetVerticalAlignment(EVRTA_TextCenter); T->SetWorldSize(L == 0 ? 21.f : 8.5f); T->SetTextRenderColor(FColor(218, 202, 158));
 			T->SetRelativeLocationAndRotation(Spot(P[L]), FRotator(0., S * 90., 0.)); T->SetCastShadow(false);
 		}
-	UPhysicalMaterial* Slick = NewObject<UPhysicalMaterial>(this); Slick->Friction = .22f; Slick->Restitution = .10f; Hull->SetPhysMaterialOverride(Slick); Cabin->SetPhysMaterialOverride(Slick);
-	Hull->SetSimulatePhysics(true); Hull->SetMassOverrideInKg(NAME_None, Mass, true); Hull->SetCenterOfMass(FVector(0., 0., (WheelRadius + .10) * 100. - HullZ())); Hull->SetLinearDamping(.02f); Hull->SetAngularDamping(.25f); Hull->SetNotifyRigidBodyCollision(false);
+	UPhysicalMaterial* Slick = NewObject<UPhysicalMaterial>(this); Slick->Friction = .28f; Slick->Restitution = .12f; Slick->bOverrideFrictionCombineMode = true; Slick->FrictionCombineMode = EFrictionCombineMode::Min; Hull->SetPhysMaterialOverride(Slick); Cabin->SetPhysMaterialOverride(Slick);
+	Hull->SetSimulatePhysics(true); Hull->SetMassOverrideInKg(NAME_None, Mass, true);  Hull->SetLinearDamping(.015f); Hull->SetAngularDamping(.45f); Settle(); Hull->SetNotifyRigidBodyCollision(false);
 	if (bPolice) PoliceKit();
 	if (Kind == TEXT("tow")) { Gear = NewObject<UDHTow>(this); Gear->RegisterComponent(); }
 }
@@ -107,7 +108,7 @@ void ADHCar::Configure(const FString& What, FLinearColor Colour, float HowOld, f
 	auto N = [](const TSharedPtr<FJsonObject>& O, const TCHAR* K, double Else = 0.) { double V = Else; O->TryGetNumberField(K, V); return V; }; auto V3 = [](const TArray<TSharedPtr<FJsonValue>>& A) { return FVector(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber()); }; const TSharedPtr<FJsonObject>& C = *D;
 	Kind = What; Paint = Colour; Age = HowOld; Dirt = HowDirty; bPolice = bLaw; Track = N(C, TEXT("track")); TrackBack = N(C, TEXT("track2"), Track); Dual = N(C, TEXT("dual")); WheelRadius = N(C, TEXT("wheel_radius")); Size = FVector(N(C, TEXT("length")), N(C, TEXT("half_width")), N(C, TEXT("height"))); Belt = N(C, TEXT("belt")); Rock = N(C, TEXT("rock"));
 	const auto& Ax = C->GetArrayField(TEXT("axles")); Axles = FVector2D(Ax[0]->AsNumber(), Ax[1]->AsNumber()); const auto& Rf = C->GetArrayField(TEXT("roof")); Roof = FVector2D(Rf[0]->AsNumber(), Rf[1]->AsNumber()); SteeringAt = V3(C->GetArrayField(TEXT("steering"))); DriverAt = V3(C->GetArrayField(TEXT("driver")));
-	const auto L = C->GetObjectField(TEXT("lamps")); HeadAt = V3(L->GetArrayField(TEXT("head")).Last()->AsArray()); TailAt = V3(L->GetArrayField(TEXT("tail"))[0]->AsArray()); const auto S = C->GetObjectField(TEXT("spec")); Mass = N(S, TEXT("kg"), 1600.); Push = N(S, TEXT("push"), 11000.); Top = N(S, TEXT("top"), 55.); Pay = int32(N(S, TEXT("pay"), 300.)); S->TryGetStringField(TEXT("name"), Title); if (What != TEXT("tow")) Toughness = Mass > 5000.f ? 2.f : 1.f;
+	const auto L = C->GetObjectField(TEXT("lamps")); HeadAt = V3(L->GetArrayField(TEXT("head")).Last()->AsArray()); TailAt = V3(L->GetArrayField(TEXT("tail"))[0]->AsArray()); const auto S = C->GetObjectField(TEXT("spec")); Mass = N(S, TEXT("kg"), 1600.); Push = N(S, TEXT("push"), 11000.); Top = N(S, TEXT("top"), 55.); Pay = int32(N(S, TEXT("pay"), 300.)); Tires = N(S, TEXT("grip"), 1.); Hurts = N(S, TEXT("hurt"), 1.); S->TryGetStringField(TEXT("name"), Title); if (What != TEXT("tow")) Toughness = Mass > 5000.f ? 2.f : 1.f;
 	auto M = [&](const TCHAR* P) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s_%s.%s_%s"), *What, P, *What, P), nullptr, LOAD_NoWarn | LOAD_Quiet); }; BodyMesh = M(TEXT("body")); SteeringMesh = M(TEXT("steering")); WheelMesh = M(TEXT("wheel")); TwinMesh = Dual > 0.f ? M(TEXT("wheel2")) : nullptr; Show();
 }
 
@@ -125,7 +126,7 @@ void ADHCar::PoliceKit()
 }
 
 void ADHCar::SetGround(const FVector& G, const FQuat& Q) { SetActorLocationAndRotation(G + Q.RotateVector(FVector(0., 0., HullZ())), Q, false, nullptr, ETeleportType::TeleportPhysics); }
-void ADHCar::Freeze(bool bOn) { Hull->SetSimulatePhysics(!bOn); if (!bOn) { Hull->SetMassOverrideInKg(NAME_None, Mass, true); Hull->SetCenterOfMass(FVector(0., 0., (WheelRadius + .10) * 100. - HullZ())); Hull->WakeAllRigidBodies(); Idle = 0; LastV = FVector(0); } }
+void ADHCar::Freeze(bool bOn) { Hull->SetSimulatePhysics(!bOn); if (!bOn) { Hull->SetMassOverrideInKg(NAME_None, Mass, true); Settle(); Hull->WakeAllRigidBodies(); Idle = 0; LastV = FVector(0); } }
 void ADHCar::SetHitched(bool bOn)
 {
 	bHitched = bOn; Freeze(bOn); for (UBoxComponent* B : { Hull.Get(), Cabin.Get() }) B->SetCollisionResponseToChannel(ECC_PhysicsBody, bOn ? ECR_Ignore : ECR_Block); Throttle = Brake = Steer = 0.f; bHandbrake = false;
@@ -152,7 +153,7 @@ void ADHCar::Tick(float Dt)
 	Clock += Dt; Sounds(Dt);
 	if (BarMats.Num() == 2) { const float P = FMath::Fmod(Clock * 2.6f, 1.f); for (int32 I = 0; I < 2; I++) { const bool bLit = bSiren && (I ? P > .5f : P < .5f) && FMath::Fmod(P * 6.f, 1.f) < .62f; BarMats[I]->SetScalarParameterValue(TEXT("glow"), bLit ? 45.f : .15f); BarLights[I]->SetVisibility(bLit); BarLights[I]->SetIntensity(75.f); } }
 	if (bHitched) return;
-	const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness * Beaten); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
+	const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; KnockBy = Hit; if (Kind != TEXT("tow") && Kind != TEXT("basebus") && !IsBike()) Hp = FMath::Max(0.f, Hp - FMath::Clamp((Hit - 1.2f) / 11.f, 0.f, 1.f) * 21.f * Hurts * Beaten * (bPolice ? .75f : 1.f)); else Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness * Beaten); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
 	if (Alarm > 0.f) { const float Was = FMath::Fmod(Alarm, 1.1f); Alarm -= Dt; if (FMath::Fmod(FMath::Max(0.f, Alarm), 1.1f) > Was) if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("horn"), GetActorLocation(), .8f, 1.15f); }
 	if (!bDriven && V.SizeSquared() < .0009) Idle++; else Idle = 0;
 	if (Idle > 90) { if (Hull->IsAnyRigidBodyAwake()) Hull->PutAllRigidBodiesToSleep(); return; } // parked and settled
@@ -160,16 +161,29 @@ void ADHCar::Tick(float Dt)
 	if (bDriven) Lamps(FMath::Max(Brake, bHandbrake ? .6f : 0.f));
 }
 
-float ADHCar::Lock() const { const float Town = FMath::Lerp(1.36f, 1.04f, FMath::SmoothStep(12.f, 27.f, FMath::Abs(Speed))); return FMath::Min(.62f, FMath::Atan(float(FMath::Abs(Axles.Y - Axles.X)) * 11.f * FMath::Lerp(1.f, Town, .8f) / FMath::Max(Speed * Speed, 1.f)) + .055f); }
+/** Its weight sits low and a hand ahead of the middle, and it turns as hard as its length and width say. */
+void ADHCar::Settle()
+{
+	FBodyInstance* B = Hull->GetBodyInstance(); if (!B || !B->IsValidBodyInstance()) return; const double L = Size.X, W = Size.Y; const FVector Com(IsBike() ? 0. : 5., 0., (WheelRadius + .10) * 100. - HullZ()), I = FVector(Mass * (4. * W * W + 1.8) / 9., Mass * (L * L + 1.8) / 12., Mass * (L * L + 4. * W * W) / 12. * 1.05) * 1e4;
+	if (IsBike()) { Hull->SetCenterOfMass(Com); return; } FPhysicsCommand::ExecuteWrite(B->GetPhysicsActor(), [&](const FPhysicsActorHandle& A) { FPhysicsInterface::SetMass_AssumesLocked(A, Mass); FPhysicsInterface::SetComLocalPose_AssumesLocked(A, FTransform(Com)); FPhysicsInterface::SetMassSpaceInertiaTensor_AssumesLocked(A, I); });
+}
+float ADHCar::Lock() const { if (bPlayer) { const float Tn = FMath::Lerp(FMath::Max(1.04f, 1.36f / FMath::Max(Tires, .95f)), 1.04f, FMath::SmoothStep(12.f, 27.f, FMath::Abs(Speed))); return FMath::Min(.62f, FMath::Atan(float(FMath::Abs(Axles.Y - Axles.X)) * 11.f * Tires * FMath::Lerp(1.f, Tn, .8f) / FMath::Max(Speed * Speed, 1.f)) + .055f); } const float Town = FMath::Lerp(1.36f, 1.04f, FMath::SmoothStep(12.f, 27.f, FMath::Abs(Speed))); return FMath::Min(.62f, FMath::Atan(float(FMath::Abs(Axles.Y - Axles.X)) * 11.f * FMath::Lerp(1.f, Town, .8f) / FMath::Max(Speed * Speed, 1.f)) + .055f); }
 
 /** The same tyres and springs as the old game: a ray down at each wheel, spring and damper, then grip shared between turning, driving and braking. */
 void ADHCar::Drive(float Dt)
 {
-	const bool bMove = Dt > 0.f; const FTransform X = Hull->GetComponentTransform(); const FVector Up = X.GetUnitAxis(EAxis::Z), Fwd = X.GetUnitAxis(EAxis::X); const FVector V = bMove ? Hull->GetPhysicsLinearVelocity() * .01 : FVector(0); Speed = V | Fwd;
-	const float Town = FMath::Lerp(1.36f, 1.04f, FMath::SmoothStep(12.f, 27.f, FMath::Abs(Speed)));
+	const bool bMove = Dt > 0.f; if (bMove) if (const FBodyInstance* Bi = Hull->GetBodyInstance()) if (FMath::Abs(Bi->GetBodyMass() - Mass) > 1.f || FMath::Abs(Hull->GetComponentTransform().InverseTransformPosition(Hull->GetCenterOfMass()).Z - ((WheelRadius + .10) * 100. - HullZ())) > 1.) Settle(); const FTransform X = Hull->GetComponentTransform(); const FVector Up = X.GetUnitAxis(EAxis::Z), Fwd = X.GetUnitAxis(EAxis::X); const FVector V = bMove ? Hull->GetPhysicsLinearVelocity() * .01 : FVector(0); Speed = V | Fwd;
+	const float Town = FMath::Lerp(bPlayer ? FMath::Max(1.04f, 1.36f / FMath::Max(Tires, .95f)) : 1.36f, 1.04f, FMath::SmoothStep(12.f, 27.f, FMath::Abs(Speed)));
 	const float Lock = this->Lock();
-	if (bMove) SteerNow = FMath::FInterpConstantTo(SteerNow, Steer * Lock, Dt, FMath::Sign(Steer) != FMath::Sign(SteerNow) || FMath::Abs(Steer * Lock) < FMath::Abs(SteerNow) ? 3.f : 2.1f);
-	const bool bSlip = bHandbrake && FMath::Abs(Steer) > .15f && Speed > 7.f; bool bRev = false; float Drv = 0.f; int32 Ground = 0;
+	const FVector Flat(V.X, V.Y, 0.), Old(LastV.X, LastV.Y, 0.); const double Sp = Flat.Size(); auto Angle = [](const FVector& A, const FVector& B) { return FMath::Atan2(A.X * B.Y - A.Y * B.X, A.X * B.X + A.Y * B.Y); };
+	if (bMove) // only the handbrake together with some steering starts a drift; the steering then sets how far the tail hangs out
+	{
+		Beta = Sp > 3. ? float(Angle(FVector(Fwd.X, Fwd.Y, 0.), Flat)) : 0.f; Path = FMath::Lerp(Path, Sp > 3. && Old.Size() > 3. ? float(Angle(Old, Flat)) / Dt : 0.f, .25f); const float B = FMath::Abs(Beta), St = FMath::Abs(Steer); const bool bGo = bPlayer && Sp > 8. && Up.Z > .7 && B < 1.7f;
+		if (bGo && ((bHandbrake && St > .15f) || (Drift > .4f && B > .24f && St > .1f))) Drift = FMath::FInterpConstantTo(Drift, 1.f, Dt, 7.f); else if (!bGo || B < .09f || (St < .1f && B < .16f)) Drift = FMath::FInterpConstantTo(Drift, 0.f, Dt, 3.f);
+	}
+	const float Aim = FMath::Lerp(Steer * Lock, FMath::Clamp(Beta + Steer * .16f, -.66f, .66f), Drift), Bite = 1.f + .62f * FMath::Clamp((Top - 60.f) / 28.f, 0.f, 1.f);
+	if (bMove) SteerNow = FMath::FInterpConstantTo(SteerNow, Aim, Dt, Drift > .1f ? 3.f + Drift * 4.f : FMath::Sign(Steer) != FMath::Sign(SteerNow) || FMath::Abs(Steer * Lock) < FMath::Abs(SteerNow) ? 3.f : 2.1f);
+	const bool bSlip = bHandbrake && ((FMath::Abs(Steer) > .15f && Speed > 7.f) || Drift > .2f); bool bRev = false; float Drv = 0.f; int32 Ground = 0;
 	if (bDriven && Throttle > .01f) Drv = Throttle * Push * FMath::Clamp(1.f - FMath::Abs(Speed) / Top, 0.f, 1.f) * (FMath::Abs(Speed) < 8.f ? 1.25f : 1.f);
 	if (bDriven && Brake > .01f && Speed < 1.2f && Throttle < .01f) { Drv = -Brake * Push * .62f * FMath::Clamp(1.f - FMath::Abs(Speed) / 11.f, 0.f, 1.f); bRev = true; }
 	const FVector Com = bMove ? Hull->GetCenterOfMass() : X.GetLocation(); FCollisionQueryParams Q(SCENE_QUERY_STAT(DHWheel), false, this);
@@ -182,14 +196,14 @@ void ADHCar::Drive(float Dt)
 			if (GetWorld()->LineTraceSingleByObjectType(H, O, O - Up * (WheelRadius + .30) * 100., FCollisionObjectQueryParams(ECC_WorldStatic), Q))
 			{
 				Ground++; C = FMath::Clamp(.30f - (float(H.Distance) * .01f - WheelRadius), 0.f, .40f); const FVector Pv = Hull->GetPhysicsLinearVelocityAtPoint(O) * .01; const double Rise = Pv | Up;
-				const double K = Mass * 9.8 * .25 / .14, D = Mass * (Rise > 0. ? 1.55 : 2.1); double N = FMath::Max(0., K * C - D * .275 * Rise); if (C > .27f) N += Mass * 120. * (C - .27);
+				const double K = Mass * 9.8 * .25 / .14, D = Mass * (Rise < 0. ? 1.55 : 2.1); double N = FMath::Max(0., K * C - D * .275 * Rise); if (C > .27f) N += Mass * 120. * (C - .27);
 				FVector Wf = Fwd.RotateAngleAxis(FMath::RadiansToDegrees(I < 2 ? SteerNow : 0.f), Up); const FVector Nn = H.ImpactNormal; Wf = (Wf - Nn * (Wf | Nn)).GetSafeNormal(); const FVector Rt = Nn ^ Wf; const double Vl = Pv | Rt, Vf = Pv | Wf;
-				double Mu = (I < 2 ? 1.10 : 1.04 * 1.18) + FMath::Min(FMath::Abs(Speed) * .007, .28); Mu *= FMath::Lerp(1.f, Town, FMath::Clamp(FMath::Abs(SteerNow) * 7.f, 0.f, 1.f));
-				double Fl = -Vl * Mass * .25 / Dt * .32, Ff = Drv * (I >= 2 ? .33 : .17), Bk = (bRev ? Throttle : Brake) + (FMath::Abs(Throttle) > .01f ? 0. : .05), Bf = Bk * Stopping * Mass * 9.8 * .30 * (I < 2 ? 1.15 : .75);
-				if (bSlip && I >= 2) { Bf = Mass * 9.8 * .34; Mu *= .5; } else if (bHandbrake) Bf = FMath::Max(Bf, FMath::Min(Mass * 9.8 * .32, Mu * N * .85));
+				const double Hug = FMath::Lerp(1.f, Town, FMath::Clamp(FMath::Abs(SteerNow) * 7.f, 0.f, 1.f)); double Mu = ((I < 2 ? 1.10 : 1.04) + FMath::Min(FMath::Abs(Speed) * .007, .28)) * Tires;
+				double Fl = -Vl * Mass * .25 / Dt * .32, Ff = Drv * (I >= 2 ? .33 : .17), Bk = (bRev ? Throttle : Brake) + (FMath::Abs(Throttle) > .01f ? 0. : .05), Bf = Bk * Stopping * Bite * Mass * 9.8 * .30 * (I < 2 ? 1.15 : .75);
+				if (!bSlip && (Brake > .1f || bHandbrake) && !bRev) Mu *= FMath::Lerp(1.f, Bite, .8f * FMath::Max(Brake, float(bHandbrake))); if (bSlip && I >= 2) { Bf = Mass * 9.8 * .34; Mu *= FMath::Lerp(.46f, .62f, Drift); } else if (bHandbrake) Bf = FMath::Max(Bf, FMath::Min(Mass * 9.8 * .32 * Bite, Mu * N * .85)); else Mu *= FMath::Lerp((I >= 2 ? 1.18 : 1.) * Hug, 1., double(Drift));
 				if (!bDriven) Bf = FMath::Max(Bf, Mass * 1.6);
 				Ff -= FMath::Clamp(Vf * Mass * .25 / Dt * .5, -Bf, Bf); const double Tot = FMath::Sqrt(Fl * Fl + Ff * Ff), Mx = Mu * N;
-				if (Tot > Mx * 1.25 && FMath::Abs(Speed) > 3.f) Slip = FMath::Min(1.f, Slip + Dt * 12.f); if (Tot > Mx && Tot > 0.) { const double Over = FMath::Clamp((Tot / FMath::Max(Mx, 1.) - 1.) * .5, 0., 1.), S = Mx * FMath::Lerp(1., .78, Over) / Tot; Fl *= S; Ff *= S; }
+				if (Tot > Mx * 1.25 && FMath::Abs(Speed) > 3.f) Slip = FMath::Min(1.f, Slip + Dt * 12.f); if (bSlip && I >= 2 && FMath::Abs(Vf) + FMath::Abs(Vl) > 1.2) { const double Vv = FMath::Sqrt(Vl * Vl + Vf * Vf); Fl = -Vl / Vv * Mx; Ff = -Vf / Vv * Mx; Slip = FMath::Max(Slip, .7f); } else if (Tot > Mx && Tot > 0.) { const double Over = FMath::Clamp((Tot / FMath::Max(Mx, 1.) - 1.) * .5, 0., 1.), S = Mx * FMath::Lerp(1., .78, Over) / Tot; Fl *= S; Ff *= S; }
 				Hull->AddForceAtLocation(Up * N * 100., O); Hull->AddForceAtLocation((Rt * Fl + Wf * Ff) * 100., H.ImpactPoint + Up * 16.); Turn[I] = bSlip && I >= 2 ? 0.f : float(Vf) / WheelRadius;
 			}
 			else Turn[I] *= .99f;
@@ -199,13 +213,16 @@ void ADHCar::Drive(float Dt)
 		Wheels[I]->SetRelativeLocationAndRotation(At * 100., FQuat(FVector::ZAxisVector, I < 2 ? SteerNow : 0.f) * FQuat(FVector::XAxisVector, Spin[I]) * FQuat(FVector::ZAxisVector, Side > 0. ? 0. : UE_DOUBLE_PI));
 	}
 	if (!bMove) return;
-	const FVector Flat(V.X, V.Y, 0.), Old(LastV.X, LastV.Y, 0.); const double Sp = Flat.Size(); auto Angle = [](const FVector& A, const FVector& B) { return FMath::Atan2(A.X * B.Y - A.Y * B.X, A.X * B.X + A.Y * B.Y); };
-	if (Sp > 6. && Old.Size() > 3. && Ground > 1 && !bSlip) // the tail stays behind the nose: it turns as fast as its path does
+	if (Drift > .01f && Ground > 1)
 	{
-		Path = FMath::Lerp(Path, float(Angle(Old, Flat)) / Dt, .25f); const double Beta = Angle(FVector(Fwd.X, Fwd.Y, 0.), Flat); const double Rate = Path + FMath::Clamp(Beta * 3., -1.6, 1.6), Off = Rate - Hull->GetPhysicsAngularVelocityInRadians().Z, W = FMath::SmoothStep(.05, .16, FMath::Abs(Beta)) * FMath::SmoothStep(6., 14., double(Speed));
-		if (FMath::Abs(Beta) < 1.3) Hull->AddTorqueInRadians(Up * FMath::Clamp(Off * 8., -10., 10.) * W, NAME_None, true);
+		const float Most = FMath::Lerp(.68f, .42f, FMath::Clamp((float(V.Size()) - 12.f) / 30.f, 0.f, 1.f)), Gas = bHandbrake ? 1.f : FMath::Lerp(.35f, 1.f, Throttle), Want = -Steer * Most * Gas, Rate = Path - FMath::Clamp((Want - Beta) * 3.6f, -2.2f, 2.2f); const double Wz = Hull->GetPhysicsAngularVelocityInRadians() | Up; Hull->AddTorqueInRadians(Up * FMath::Clamp((Rate - Wz) * 9., -11., 11.) * Drift, NAME_None, true);
+		const FVector Rt = (FVector::UpVector ^ V).GetSafeNormal(); const float Bt = FMath::Sign(Steer) == -FMath::Sign(Beta) ? FMath::Clamp(FMath::Abs(Beta) / .35f, 0.f, 1.f) : 0.f; Hull->AddForce((Rt * Steer * Bt * 4.6 + Fwd * Throttle * Bt * 2.2) * Mass * Drift * 100.);
 	}
-	else Path = 0.f;
+	else if (Speed > 6.f && Ground > 1 && !bSlip && FMath::Abs(Beta) < 1.3f) // the tail stays behind the nose: it turns as fast as its path does
+	{
+		const double Rate = Path + FMath::Clamp(Beta * 3., -1.6, 1.6), Off = Rate - Hull->GetPhysicsAngularVelocityInRadians().Z, W = FMath::SmoothStep(.05, .16, double(FMath::Abs(Beta))) * FMath::SmoothStep(6., 14., double(Speed)); Hull->AddTorqueInRadians(Up * FMath::Clamp(Off * 8., -10., 10.) * W, NAME_None, true);
+	}
+	else if (bSlip && !bPlayer && Ground > 2) Hull->AddTorqueInRadians(Up * Steer * FMath::Sign(Speed) * Mass * 3.2 * 1e4);
 	LastV = V; Hull->AddForce(-V * V.Size() * .42 * (Mass / 1600.) * 100.); if (Ground) Hull->AddForce(-Up * FMath::Abs(Speed) * Mass * 1.2);
 	Steering->SetRelativeRotation(FQuat(FVector::XAxisVector, .42) * FQuat(FVector::YAxisVector, SteerNow * 6.));
 }

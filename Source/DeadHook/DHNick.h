@@ -10,9 +10,10 @@ class ADHNick : public ACharacter
 {
 	GENERATED_BODY()
 public:
-	ADHNick();
+	ADHNick(const FObjectInitializer& Oi);
 	virtual void BeginPlay() override;
-	virtual void Tick(float Dt) override;
+	virtual void Tick(float Dt) override; virtual void CalcCamera(float Dt, struct FMinimalViewInfo& Out) override; virtual void Landed(const FHitResult& H) override;
+	/** 1 through his eyes, 2 from behind, 3 over the shoulder; in a car 1 behind, 2 further back, 3 at the wheel, 4 bonnet, 5 bumper, 6 front wheel. */ int32 FootShot = 1, CarShot = 1; void SetShot(int32 I); bool Outside() const; /** Radians: up, left, tilted. */ void Kick(float P, float Y, float R); /** 0..1: running and jumping cost it. */ float Stamina = 1.f;
 	/** Off a motorcycle, through the air; he lies there for a moment. */
 	void Thrown(const FVector& Push, float Harm); float Lies = 0.f, LiesFor = 0.f;
 	void GetIn(ADHCar* C); void GetOut(bool bForce = false);
@@ -28,6 +29,7 @@ public:
 	/** Where he is, in the car or out of it. */
 	FVector Where() const;
 private:
+	FTransform FromFeet(float Dt, float& Want); FTransform FromCar(float Dt, float& Want); FVector Clear(const FVector& From, const FVector& To, float Gap, bool bCars) const; FTransform View, BlendFrom, EyeRel; uint64 Seen = 0; FVector KickV = FVector(0), KickP = FVector(0), Bob = FVector(0), CamV = FVector(0), Grips = FVector(0); double EyeZ = -1e9, Stride = 0.; int32 LastStep = 0; float ViewFov = 74.f, FovNow = 74.f, Blend = 1.f, Eyes = 0.f, Shoulder = 0.f, Dip = 0.f, CamTilt = 0.f, CamLow = 0.f, LookX = 0.f, LookY = 0.f, YawSet = 0.f, Chase = 0.f, Surge = 0.f, SwingBy = 0.f, FarBack = 0.f, WasSpeed = 0.f, Hood = 0.f, Cargo = 0.f, Bend = 0.f, BodyYaw = 0.f, BodyBack = 13.f, Knees = 0.f, HeadOff = 0.f; bool bWasCar = false, bSeenOnce = false, bHeadless = false; FString SeenKind, LastHand;
 	UPROPERTY(VisibleAnywhere, Category = "Nick") TObjectPtr<USpringArmComponent> Arm; UPROPERTY(VisibleAnywhere, Category = "Nick") TObjectPtr<UCameraComponent> Eye;
 	UPROPERTY() FDHMoves Moves; void Act(class ADHCity* City, float& F, float& R, float& Gas, float& Stop, bool& bHand, bool& bRun); int32 Stage = 0; double StageAt = 0.; bool bOk = false; float Foot = 0.f;
 	float Lift = 0.f, Shot = 0.f, Pressed = 0.f, PressedF = 0.f; bool bBlock = false; TArray<FVector> Way; int32 Fist = 0; FString Last; void Climbs(TArray<struct FDHOffer>& Out); void Swing();

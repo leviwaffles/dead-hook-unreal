@@ -4,7 +4,7 @@
 #include "DHPose.generated.h"
 
 /** What the body does on top of the recorded movements. Hands are in metres from between the feet: right, up, ahead. */
-struct FDHPose { FVector L = FVector(0), R = FVector(0); FVector FL = FVector(0), FR = FVector(0); float WF = 0.f, WL = 0.f, WR = 0.f, Twist = 0.f, Lean = 0.f, Tilt = 0.f; };
+struct FDHPose { FVector L = FVector(0), R = FVector(0); FVector FL = FVector(0), FR = FVector(0); float WF = 0.f, WL = 0.f, WR = 0.f, Twist = 0.f, Lean = 0.f, Tilt = 0.f, Pin = 0.f; };
 
 struct FDHPoseProxy : public FAnimSequencerInstanceProxy
 {

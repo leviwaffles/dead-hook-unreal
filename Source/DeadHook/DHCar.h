@@ -63,7 +63,7 @@ public:
 	static int32 PayOf(const FString& What); static FString NameOf(const FString& What);
 	/** On the network: its number, whether another PC works it out, whether it is somebody's own; and the place it was parked in. */
 	uint32 Net = 0, ParkId = 0; bool bPuppet = false, bTheirs = false; FVector ParkedAt = FVector(0);
-	bool bAdrift = false; float Beaten = 1.f; bool bPlayer = false, bHitched = false, bStolen = false, bSiren = false, bPaid = false; float Knock = 0.f;
+	bool bAdrift = false; float Beaten = 1.f; bool bPlayer = false, bHitched = false, bStolen = false, bSiren = false, bPaid = false; float Knock = 0.f, KnockBy = 0.f, Tires = 1.f, Hurts = 1.f, Drift = 0.f, Beta = 0.f;
 	/** A place in the car's old space, in the world. */
 	FVector OnGround(const FVector& P) const { return GetActorTransform().TransformPosition(Spot(P)); }
 	void SetGround(const FVector& G, const FQuat& Q); void SetHitched(bool bOn); void Roll(float Angle, bool bAll, bool bBack); void BeaconGlow(float G); void SetSitter(ADHPerson* P);
@@ -81,7 +81,7 @@ public:
 private:
 public:
 	double HullZ() const { return ((Belt + Rock) * .5 + .05) * 100.; }
-	virtual void Show(); virtual void Lamps(float BrakeNow); virtual void Drive(float Dt);
+	virtual void Show(); virtual void Lamps(float BrakeNow); virtual void Drive(float Dt); void Settle();
 	float SteerNow = 0.f, Clock = 0.f, SirenAt = 0.f, Spin[4] = {}, Comp[4] = { .14f, .14f, .14f, .14f }, Turn[4] = {}, Path = 0.f; FVector LastV = FVector(0); int32 Idle = 0;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HeadMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> TailMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BeaconMat;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BarMats; UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> BarLights; UPROPERTY() TObjectPtr<class UAudioComponent> Engine; UPROPERTY() TObjectPtr<class UAudioComponent> Siren; UPROPERTY() TObjectPtr<class UAudioComponent> Skid;

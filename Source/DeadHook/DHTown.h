@@ -42,7 +42,7 @@ class ADHDoor : public AActor
 	GENERATED_BODY()
 public:
 	ADHDoor(); virtual void Tick(float Dt) override; void Setup(const FDHDoorPlan& P);
-	UPROPERTY() TObjectPtr<USceneComponent> Leaf; UPROPERTY() TObjectPtr<class UBoxComponent> Solid; FString Title, Kind; float Open = 0.f, Want = 0.f, Wide = 1.f, Tall = 2.f, Way = 1.f, Hold = 0.f; FString Locked; FVector Middle() const; void Push(const FVector& From, float Long = 3.f);
+	UPROPERTY() TObjectPtr<USceneComponent> Leaf; UPROPERTY() TObjectPtr<class UBoxComponent> Solid; FString Title, Kind; float Open = 0.f, Want = 0.f, Wide = 1.f, Tall = 2.f, Way = 1.f, Hold = 0.f, Look = 0.f; bool bFixed = false; FString Locked; FVector Middle() const; void Push(const FVector& From, float Long = 3.f);
 };
 
 /** The city: thirteen by thirteen blocks that are put up round the player and taken away behind him, and everything that stands in one place. */
