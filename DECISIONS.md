@@ -34,3 +34,11 @@
 - The screen takes the mouse back whenever no page is open (`ADHHud::DrawHUD`): a level opened from the menu kept the menu's "hold to look".
 - Tests: `./logic.sh shelf` (T=100).
 - The man with keys in both underground lots (`ADHDeep::Wrecked`) sells three wrecks, other ones every 20 minutes: $80 to $160, hp 18-30, at most 15-18 m/s, half the push. Kept in the garage and loaded again, such a car drives at its normal speed. The gate of The Depot's ramp swings away from whoever comes. Test: `./logic.sh wreck -Only=0|1` (T=75).
+
+## 29 December 2026: the old screens, the bus as a base, two crashes
+- Menus, on-screen text, map, title view and the swinging hook while loading follow the original's sizes, colors and places. Money is no longer always on screen, as before: it is on the night card, the map and the pages that cost something.
+- Beaten costs 10 % of the cash in hand, arrested 25 %, as in the original (it was a fixed $200 / $150).
+- The flashlight (L on foot) is free. In the original it had to be bought first.
+- "Our base for a while" on Danny's page makes the bus the place to wake up.
+- Crash: the weapon ring picked a slot before the first one when pointed up and left.
+- The packed game of 10:44 did not start: the command line was read before the program had one. `pack.sh` now starts the packed game and says START OK or START FAILED.
