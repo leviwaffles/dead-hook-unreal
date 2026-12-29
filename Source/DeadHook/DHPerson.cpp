@@ -1,4 +1,5 @@
 #include "DHPerson.h"
+#include "DHStory.h"
 #include "DHArms.h"
 #include "DHNet.h"
 #include "DHBike.h"
@@ -46,7 +47,7 @@ void ADHPerson::Scare(const FVector& Where, float Long) { if (Mood == Down || Mo
 
 void ADHPerson::KnockDown(const FVector& Push, bool bDead)
 {
-	if (bPlayerBody) { if (UDHNet* Nt = UDHNet::Get(this)) Nt->Ouch(this, 30.f, Push.GetSafeNormal()); return; } if (Mood == Down || Mood == Held || Mood == Stowed) return; if (bPuppet) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Claim(this); if (Car) StepOut(-1.); Hp = 0.f; Moves.bGuard = false; Mood = Down; bDeadNow = bDead; DownFor = 0.f; if (const ADHNick* Nk = ADHCity::Get(this) ? ADHCity::Get(this)->Nick() : nullptr) { const double Gp = FVector::Dist(Nk->Where(), GetActorLocation()); bRammed = Nk->Car && Gp < 1500.; bHis = Gp < 1800.; bLoaded = false; } GetCharacterMovement()->DisableMovement(); GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); USkeletalMeshComponent* M = GetMesh(); M->SetCollisionProfileName(TEXT("Ragdoll")); M->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore); M->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore); M->SetSimulatePhysics(true); M->SetAllPhysicsLinearVelocity(Push); M->WakeAllRigidBodies();
+	if (bPlayerBody) { if (UDHNet* Nt = UDHNet::Get(this)) Nt->Ouch(this, 30.f, Push.GetSafeNormal()); return; } if (Mood == Down || Mood == Held || Mood == Stowed) return; if (bPuppet) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Claim(this); if (Car) StepOut(-1.); Hp = 0.f; Moves.bGuard = false; Mood = Down; bDeadNow = bDead; DownFor = 0.f; if (const ADHNick* Nk = ADHCity::Get(this) ? ADHCity::Get(this)->Nick() : nullptr) { const double Gp = FVector::Dist(Nk->Where(), GetActorLocation()); bRammed = Nk->Car && Gp < 1500.; bHis = Gp < 1800.; if (bHis) if (ADHStory* Sq = ADHStory::Get(this)) Sq->Felled++; bLoaded = false; } GetCharacterMovement()->DisableMovement(); GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); USkeletalMeshComponent* M = GetMesh(); M->SetCollisionProfileName(TEXT("Ragdoll")); M->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore); M->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore); M->SetSimulatePhysics(true); M->SetAllPhysicsLinearVelocity(Push); M->WakeAllRigidBodies();
 	if (ADHCity* City = ADHCity::Get(this)) City->Sound(TEXT("bodyfall_0"), GetActorLocation(), 1.f);
 }
 

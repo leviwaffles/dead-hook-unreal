@@ -32,7 +32,8 @@ static FString Lines(const FString& K)
 	const TArray<const TCHAR*>* A = L.Find(K); return A ? FString((*A)[FMath::RandRange(0, A->Num() - 1)]) : FString();
 }
 static FString Big(const FString& T) { return T.Left(1).ToUpper() + T.Mid(1); }
-static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("DannyTrace")); static bool High(const FVector& P) { return ADHKeep::High(P); }
+/** Asked when it is needed: before the game starts there is no command line yet, and the packed game would not start at all. */
+static bool Trace() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("DannyTrace")); return b; } static bool High(const FVector& P) { return ADHKeep::High(P); }
 static bool InHall(const FVector& P) { return P.X > 440. && P.X < 4220. && P.Y > -390. && P.Y < 2400. && P.Z < 360. && P.Z > -100.; }
 static bool InYard(const FVector& P) { return P.Z < 300. && P.Z > -100. && ((P.X > 340. && P.X < 3060. && P.Y > -3060. && P.Y <= -390.) || (P.X >= 2900. && P.X < 4060. && P.Y > -1480. && P.Y <= -390.)); }
 
@@ -290,7 +291,7 @@ void UDHDanny::Tick(float Dt)
 	Slow -= Dt; if (Slow <= 0.f) { Slow = 1.f; if (Hired()) Orders(); }
 	ADHPerson* D = Man(); if (Bs && (Bs->Busy() || Bs->Away())) return; if (!D) { if (!bAway) { DownT -= Dt; if (DownT <= 0.f) Put(Post(), 180.f); return; } Work(nullptr, Dt); return; }
 	if (D->Mood == ADHPerson::Down) { Drop(); D->Tags.Remove(TEXT("come")); if (DownT <= 0.f) { DownT = 60.f; Pause(); Tell(FString::Printf(TEXT("%s is down. He'll be back at %s later"), DName, Base() ? TEXT("the bus") : TEXT("the garage"))); } DownT -= Dt; if (DownT < 30.f && FVector::Dist(D->Lying(), N->Where()) > 2500.) { Ct->People.Remove(D); D->Destroy(); G()->Danny = nullptr; } else if (DownT <= .1f) { D->WakeUp(D->Lying()); D->Hp = 160.f; D->Mood = ADHPerson::Wait; DownT = 0.f; } return; } DownT = 0.f; if (!Hired()) return; D->bLoaded = true;
-	if (bTrace) { static float Tr = 0.f; Tr -= Dt; if (Tr < 0.f) { Tr = 1.f; UE_LOG(LogTemp, Display, TEXT("DANNY at %s mood %d speed %.1f way %d to %s, victim %d, %s"), *D->GetActorLocation().ToCompactString(), int32(D->Mood), D->GetVelocity().Size() * .01, Way.Num(), Way.Num() ? *Way[0].ToCompactString() : TEXT("-"), Victim.IsValid(), *Now); } }
+	if (Trace()) { static float Tr = 0.f; Tr -= Dt; if (Tr < 0.f) { Tr = 1.f; UE_LOG(LogTemp, Display, TEXT("DANNY at %s mood %d speed %.1f way %d to %s, victim %d, %s"), *D->GetActorLocation().ToCompactString(), int32(D->Mood), D->GetVelocity().Size() * .01, Way.Num(), Way.Num() ? *Way[0].ToCompactString() : TEXT("-"), Victim.IsValid(), *Now); } }
 	const bool bCome = Along(); { ADHPerson* Foe = nullptr; for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) if (It->bFoe && It->Mood == ADHPerson::Fight && FVector::Dist(It->GetActorLocation(), D->GetActorLocation()) < 1200.) Foe = *It; if (Foe && D->Mood != ADHPerson::Ride) { if (Victim.IsValid()) Drop(); Pause(); D->Attack(Foe); } if (D->Mood == ADHPerson::Fight) return; } // a fight comes before everything
 	if (!N->Car && !(Bs && Bs->bIn)) { const FVector Q0 = N->Where() - FVector(0, 0, 93.); if (!Trail.Num() || FVector::Dist(Trail.Last(), Q0) > 80.) { if (Trail.Num() && FVector::Dist(Trail.Last(), Q0) > 600.) Trail.Reset(); Trail.Add(Q0); if (Trail.Num() > 90) Trail.RemoveAt(0); } }
 	const bool bRides = N->Car && Bs && N->Car == Bs->Car; if (bCome || (Base() && (bRides || Bs->bIn))) { if (Bs && Bs->bIn) Came = Bs->Car; if (N->Car) Came = N->Car; if (Haul(D, N, Dt)) return; if (!bCome && !List.Num()) { Follow(D, N, Dt); return; } if (bCome || bRides) { if (!Now.IsEmpty() && !bAway) Pause(); Follow(D, N, Dt); return; } }

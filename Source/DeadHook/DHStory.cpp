@@ -261,7 +261,7 @@ void ADHStory::Tick(float Dt)
 	Super::Tick(Dt); ADHCity* City = ADHCity::Get(this); ADHTown* Town = ADHTown::Get(this); if (!City || !City->Nick() || !Town || !Town->Ready()) return; UDHState* Q = UDHState::Get(this); NoteFor -= Dt; if (Phase == Off) { if (Q && Q->Start >= 0) Begin(Q->Start, Q->Checkpoint); return; }
 	if (!JobAsk.IsEmpty() && ADHBank::Get(this)) { const FString J = JobAsk; JobAsk.Reset(); Job(J); }
 	if (bAuto && Sheet.Rows.Num() && (AskIn -= Dt) <= 0.f) { int32 I = Sheet.Pick; if (I < 0) I = Sheet.Rows.IndexOfByPredicate([](const FDHSheet::FRow& R) { return R.bOn && R.Do; }); const FDHSheet Q2 = Sheet; Sheet = FDHSheet(); if (Q2.Rows.IsValidIndex(I) && Q2.Rows[I].Do) Q2.Rows[I].Do(); }
-	LentFor -= Dt; Speak(Dt); PhaseFor -= Dt; Extra.Reset(); if (Phase == Card) { if (PhaseFor <= 0.f) Phase = Play; return; } if (Phase == Ending) { if (!Lines.Num() && LineFor <= 0.f) Finish(); return; } if (Phase == Failed || Phase == Over) { if (bAuto && ++AutoAt > 0) FPlatformMisc::RequestExit(false); return; }
+	if (Phase == Play) { Spent += Dt; Worst = FMath::Max(Worst, City->Wanted); } LentFor -= Dt; Speak(Dt); PhaseFor -= Dt; Extra.Reset(); if (Phase == Card) { if (PhaseFor <= 0.f) Phase = Play; return; } if (Phase == Ending) { if (!Lines.Num() && LineFor <= 0.f) Finish(); return; } if (Phase == Failed || Phase == Over) { if (bAuto && ++AutoAt > 0) FPlatformMisc::RequestExit(false); return; }
 	if (!S) return; In += Dt; const FVector P = City->Nick()->Where(); Gone += float(FMath::Min(bAuto ? 400. : 60., Gap(P, WasAt))); WasAt = P; if (City->Nick()->Hp <= 0.f) return; const FDHJson Was = S; Events(Dt); if (S != Was || !S || Phase != Play) return; Work(Dt); if (bAuto && S && Phase == Play) Auto(Dt);
 }
 

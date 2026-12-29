@@ -6,6 +6,7 @@
 #include "DHState.h"
 #include "DHTow.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -35,7 +36,7 @@ void ADHNick::CalcCamera(float Dt, FMinimalViewInfo& Out)
 	const float S = FMath::Min(1.2f, Shake) * FMath::Min(1.2f, Shake); const FVector J = FVector(Noise(Clock * 19., 0.), Noise(Clock * 19., 40.), Noise(Clock * 15., 80.)) * S; const FQuat Q = G.GetRotation() * FRotator(FMath::RadiansToDegrees(J.X * .09 + KickP.X), FMath::RadiansToDegrees(J.Y * .08 - KickP.Y), FMath::RadiansToDegrees(J.Z * .12 - KickP.Z)).Quaternion();
 	View = FTransform(Q, G.GetLocation() + Q.RotateVector(FVector(-J.Z, J.X, J.Y) * 10.)); FovNow = bSeenOnce ? FMath::Lerp(FovNow, Want, Ease(Dt, 5.f)) : Want; bSeenOnce = true; EyeRel = View.GetRelativeTransform(GetActorTransform());
 	ViewFov = FMath::RadiansToDegrees(2.f * FMath::Atan(16.f / 9.f * FMath::Tan(FMath::DegreesToRadians(FovNow * 9.f / 16.f * 1.12f) * .5f))); // the setting has always been counted this way
-	Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; Out.PerspectiveNearClipPlane = Car && Car->IsBike() && CarShot == 3 ? 30.f : 4.5f; Eye->SetWorldLocationAndRotation(Out.Location, Out.Rotation);
+	Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; Out.PerspectiveNearClipPlane = Car && Car->IsBike() && CarShot == 3 ? 30.f : 4.5f; if (bTorch && (Car || Hp <= 0.f)) bTorch = false; if (Torch->IsVisible() != bTorch) { Torch->SetVisibility(bTorch); Torch->SetWorldRotation(Out.Rotation); } if (bTorch) { const FQuat Tq = FQuat::Slerp(Torch->GetComponentQuat(), (Out.Rotation + FRotator(-2.9f, 0.f, 0.f)).Quaternion(), 1.f - FMath::Exp(-GetWorld()->GetDeltaSeconds() * 16.f)); const FVector From = FootShot == 2 ? Out.Location : GetActorLocation() + FVector(0, 0, 62.); Torch->SetWorldLocationAndRotation(From + Tq.RotateVector(FVector(25., -18., -22.)), Tq); } Eye->SetWorldLocationAndRotation(Out.Location, Out.Rotation);
 }
 
 FTransform ADHNick::FromFeet(float Dt, float& Want)

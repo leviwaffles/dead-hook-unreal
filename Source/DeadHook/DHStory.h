@@ -22,7 +22,7 @@ public:
 	enum EPhase { Off, Card, Play, Ending, Over, Failed };
 	/** Night 0 is Free Roam. */
 	void Begin(int32 Which, int32 From); void Offers(TArray<FDHOffer>& Out); void Job(const FString& Kind); void Quit(const FString& Why);
-	EPhase Phase = Off; int32 Night = 0, Index = 0; float PhaseFor = 0.f; FString Objective, Tip, Title, Fail, OverText, BarName, JobName, Note; float NoteFor = 0.f; bool bMarker = false; FVector Marker = FVector(0); float Bar = -1.f, Clock = -1.f; int32 Reward = 0;
+	EPhase Phase = Off; int32 Night = 0, Index = 0; float PhaseFor = 0.f; FString Objective, Tip, Title, Fail, OverText, BarName, JobName, Note; float NoteFor = 0.f; bool bMarker = false; FVector Marker = FVector(0); float Bar = -1.f, Clock = -1.f; int32 Reward = 0; /** Of this night: seconds, cars taken, people put down, how badly they wanted him. */ float Spent = 0.f; int32 Took = 0, Felled = 0, Worst = 0;
 	TArray<FDHLine> Lines; float LineFor = 0.f; FDHLine Now; void Say(const FDHJson& From, const TCHAR* Field); void Say(const FString& Who, const FString& Text); void Tell(const FString& T, float Long = 5.f) { Note = T; NoteFor = Long; }
 	bool Busy() const { return Steps.Num() > 0; } int32 Count() const { return Steps.Num(); } FString Doing() const; void Next(); void Lose(const FString& Why); void Paid(int32 Money, const FString& For);
 	/** A piece of somebody else's work, offered here for a moment. */ void Lend(const FString& T, const FVector& At, float R, float Hold, TFunction<void()> Do) { Lent.Reset(); Offered(T, At, R, Hold, Do); Lent = Extra; Extra.Reset(); LentFor = .3f; } TArray<FDHOffer> Lent; float LentFor = 0.f; static FVector Spot(const FDHJson& O, const TCHAR* K = TEXT("at"));
