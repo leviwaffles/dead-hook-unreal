@@ -84,6 +84,6 @@ public:
 	virtual void Show(); virtual void Lamps(float BrakeNow); virtual void Drive(float Dt); void Settle();
 	float SteerNow = 0.f, Clock = 0.f, SirenAt = 0.f, Spin[4] = {}, Comp[4] = { .14f, .14f, .14f, .14f }, Turn[4] = {}, Path = 0.f; FVector LastV = FVector(0); int32 Idle = 0;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HeadMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> TailMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BeaconMat;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BarMats; UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> BarLights; UPROPERTY() TObjectPtr<class UAudioComponent> Engine; UPROPERTY() TObjectPtr<class UAudioComponent> Siren; UPROPERTY() TObjectPtr<class UAudioComponent> Skid;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BarMats; UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> BarLights; UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Motor; UPROPERTY() TObjectPtr<class UAudioComponent> Yelp; UPROPERTY() TObjectPtr<class UAudioComponent> Bell; float Revs = 0.f, Pull = 0.f, Shift = 0.f, Quiet = 0.f; int32 Cog = 1; const TCHAR* EngineSort() const; UPROPERTY() TObjectPtr<class UAudioComponent> Siren; UPROPERTY() TObjectPtr<class UAudioComponent> Skid;
 	virtual void PoliceKit(); virtual void Sounds(float Dt); float Slip = 0.f;
 };

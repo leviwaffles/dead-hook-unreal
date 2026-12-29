@@ -20,6 +20,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+#include "GameFramework/PlayerController.h"
 
 static UStaticMeshComponent* Piece(ADHCar* Car, FName Name, USceneComponent* On)
 {
@@ -135,13 +136,33 @@ void ADHCar::Roll(float Angle, bool bAll, bool bBack) { for (int32 I = 0; I < 4;
 void ADHCar::BeaconGlow(float G) { if (BeaconMat) BeaconMat->SetScalarParameterValue(TEXT("glow"), G); }
 void ADHCar::SetSitter(ADHPerson* P) { Sitter = P; bDriven = P != nullptr; if (P) bLightsOn = true; Idle = 0; }
 
+/** Recorded engines: the speed each recording was made at, and what the engine idles and tops out at, in turns a minute. */
+struct FDHMotor { double At[3], Idle, Top; };
+const TCHAR* ADHCar::EngineSort() const
+{
+	static const TMap<FString, const TCHAR*> M = [] { TMap<FString, const TCHAR*> Q; for (const TCHAR* K : { TEXT("compact"), TEXT("econo"), TEXT("mini"), TEXT("hatch"), TEXT("hothatch"), TEXT("minitruck"), TEXT("euro"), TEXT("eurowagon"), TEXT("turbo"), TEXT("roadster"), TEXT("midsize") }) Q.Add(K, TEXT("four")); for (const TCHAR* K : { TEXT("sports"), TEXT("gt"), TEXT("wedge"), TEXT("sportsedan"), TEXT("exec") }) Q.Add(K, TEXT("sport")); for (const TCHAR* K : { TEXT("boxtruck"), TEXT("freight"), TEXT("citybus"), TEXT("basebus"), TEXT("flatbed"), TEXT("garbage"), TEXT("bus"), TEXT("step"), TEXT("ambulance"), TEXT("dually") }) Q.Add(K, TEXT("diesel")); return Q; }();
+	const TCHAR* const* X = M.Find(Kind); return X ? *X : TEXT("v8");
+}
+/** Three recordings that overlap, each played at the speed that gives this engine speed; the gearbox, the tyres on a wet road, the sirens and the alarm: all as in the original. */
 void ADHCar::Sounds(float Dt)
 {
-	ADHCity* City = ADHCity::Get(this); if (!City) return; const bool bRun = bDriven && !bHitched;
-	if (bRun && !Engine) { Engine = City->Loop(Kind == TEXT("tow") ? TEXT("engine_diesel_low") : bPolice || Mass > 1600.f ? TEXT("engine_v8_low") : TEXT("engine_four_low"), Hull, 2600.f); }
-	if (Engine) { const float G = FMath::Fmod(FMath::Abs(Speed), 11.f) / 11.f, R = .55f + G * .55f + Throttle * .18f; Engine->SetPitchMultiplier(FMath::FInterpTo(Engine->PitchMultiplier, R, Dt, 5.f)); Engine->SetVolumeMultiplier(FMath::FInterpTo(Engine->VolumeMultiplier, bRun ? (bPlayer ? .42f : .28f) + Throttle * .25f : .001f, Dt, 6.f)); }
-	if (bSiren && !Siren) Siren = City->Loop(TEXT("siren_wail"), Hull, 9000.f); if (Siren) Siren->SetVolumeMultiplier(bSiren ? .55f : .001f);
-	if (Slip > .3f && bPlayer && !Skid) Skid = City->Loop(TEXT("skid"), Hull, 2600.f); if (Skid) Skid->SetVolumeMultiplier(FMath::FInterpTo(Skid->VolumeMultiplier, FMath::Max(.001f, FMath::Clamp(Slip, 0.f, 1.f) * .5f), Dt, 9.f));
+	ADHCity* City = ADHCity::Get(this); if (!City) return; const bool bOn = bDriven && !bHitched && Hp > 0.f; const AActor* Pw = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr; const bool bNear = Pw && FVector::DistSquared(Pw->GetActorLocation(), GetActorLocation()) < FMath::Square(Motor.Num() ? 9500. : 8000.); static const double Cogs[] = { .17, .32, .50, .72, 1.02 };
+	auto Off = [](TObjectPtr<UAudioComponent>& A) { if (A) { A->Stop(); A->DestroyComponent(); A = nullptr; } };
+	const float A = FMath::Abs(Speed) / FMath::Max(Top, 1.f); Shift = FMath::Max(0.f, Shift - Dt); if (Shift <= 0.f) { if (Speed < -.5f) Cog = 1; else if (Cog < 5 && A > Cogs[Cog - 1] * FMath::Lerp(.70f, .97f, Throttle)) { Cog++; Shift = .28f; } else if (Cog > 1 && A < Cogs[Cog - 2] * FMath::Lerp(.50f, .72f, Throttle)) { Cog--; Shift = .22f; } }
+	const float Goal = bOn ? FMath::Clamp(FMath::Max(.13f + (A < .06f ? .10f * Throttle : 0.f), float(A / Cogs[Cog - 1]) * .93f), .13f, 1.f) : 0.f; Revs = FMath::Lerp(Revs, Goal, 1.f - FMath::Exp(-Dt * (Shift > 0.f ? 11.f : 7.f))); Pull = FMath::Lerp(Pull, Throttle * (Shift > 0.f ? .35f : 1.f), 1.f - FMath::Exp(-Dt * 9.f));
+	if (bOn && bNear && !Motor.Num()) for (const TCHAR* N : { TEXT("engine_%s_idle"), TEXT("engine_%s_low"), TEXT("engine_%s_high") }) Motor.Add(City->Loop(*FString(N).Replace(TEXT("%s"), EngineSort()), Hull, 9000.f)); if (bOn && bNear && Motor.Num() == 3) Motor.Add(City->Loop(TEXT("wet_road"), Hull, 9000.f));
+	Quiet = bOn && bNear ? 0.f : Quiet + Dt; if (Motor.Num() && Quiet > .6f) { for (TObjectPtr<UAudioComponent>& M : Motor) Off(M); Motor.Reset(); Off(Skid); }
+	if (Motor.Num() == 4)
+	{
+		static const TMap<FString, FDHMotor> All = { { TEXT("v8"), { { 761., 1326., 3645. }, 760., 5200. } }, { TEXT("four"), { { 1195., 1583., 3815. }, 950., 6200. } }, { TEXT("sport"), { { 749., 1685., 2562. }, 850., 6000. } }, { TEXT("diesel"), { { 822., 1355., 1992. }, 700., 2700. } } }; const FDHMotor& E = All[EngineSort()];
+		const double Rev = FMath::Lerp(E.Idle, E.Top, FMath::Clamp((Revs - .13f) / .87f, 0.f, 1.f)) * FMath::Clamp(FMath::Pow(1500. / Mass, .10), .86, 1.10), X = FMath::Loge(Rev), L0 = FMath::Loge(E.At[0]), L1 = FMath::Loge(E.At[1]), L2 = FMath::Loge(E.At[2]), M1 = (L0 + L1) * .5, M2 = (L1 + L2) * .5, W2 = FMath::SmoothStep(M1 - .16, M1 + .16, X), W3 = FMath::SmoothStep(M2 - .16, M2 + .16, X), W[] = { (1. - W2) * .7225, W2 * (1. - W3), W3 * 1.1025 };
+		const float Fall = FMath::Clamp(1.f - Quiet * 2.f, 0.f, 1.f), Loud = (bOn ? 1.f : Fall) * (bPlayer ? 1.f : .75f) * FMath::Lerp(.62f, 1.f, Revs) * FMath::Lerp(1.f, .5f + Pull * .5f, float(W2)) * 1.5f;
+		for (int32 I = 0; I < 3; I++) if (Motor[I]) { Motor[I]->SetPitchMultiplier(float(FMath::Clamp(Rev / E.At[I], .5, 2.4))); Motor[I]->SetVolumeMultiplier(FMath::Max(.0001f, Loud * float(FMath::Sqrt(W[I])))); }
+		if (Motor[3]) { const float V = FMath::Abs(Speed); Motor[3]->SetVolumeMultiplier(FMath::Max(.0001f, FMath::Clamp(V / 24.f, 0.f, 1.f) * .5f * Fall)); Motor[3]->SetPitchMultiplier(.75f + FMath::Clamp(V / 40.f, 0.f, .6f)); }
+	}
+	const bool bYelp = City->Wanted >= 2; if (bSiren) { if (!Siren) Siren = City->Loop(TEXT("siren_wail"), Hull, 14000.f); if (!Yelp) Yelp = City->Loop(TEXT("siren_yelp"), Hull, 14000.f); if (Siren) Siren->SetVolumeMultiplier(bYelp ? .0001f : .8f); if (Yelp) Yelp->SetVolumeMultiplier(bYelp ? .8f : .0001f); } else { Off(Siren); Off(Yelp); }
+	if (Alarm > 0.f) { if (!Bell) Bell = City->Loop(TEXT("car_alarm"), Hull, 11000.f); if (Bell) Bell->SetVolumeMultiplier(.6f); } else Off(Bell);
+	if (Slip > .3f && bNear && !Skid) Skid = City->Loop(TEXT("skid"), Hull, 9000.f); if (Skid) { Skid->SetVolumeMultiplier(FMath::Max(.0001f, FMath::Clamp(Slip, 0.f, 1.f) * .42f)); Skid->SetPitchMultiplier(.8f + FMath::Clamp(Slip, 0.f, 1.f) * .35f); }
 	Slip = FMath::Max(0.f, Slip - Dt * 4.f);
 }
 
@@ -154,7 +175,7 @@ void ADHCar::Tick(float Dt)
 	if (BarMats.Num() == 2) { const float P = FMath::Fmod(Clock * 2.6f, 1.f); for (int32 I = 0; I < 2; I++) { const bool bLit = bSiren && (I ? P > .5f : P < .5f) && FMath::Fmod(P * 6.f, 1.f) < .62f; BarMats[I]->SetScalarParameterValue(TEXT("glow"), bLit ? 45.f : .15f); BarLights[I]->SetVisibility(bLit); BarLights[I]->SetIntensity(75.f); } }
 	if (bHitched) return;
 	const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; KnockBy = Hit; if (Kind != TEXT("tow") && Kind != TEXT("basebus") && !IsBike()) Hp = FMath::Max(0.f, Hp - FMath::Clamp((Hit - 1.2f) / 11.f, 0.f, 1.f) * 21.f * Hurts * Beaten * (bPolice ? .75f : 1.f)); else Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness * Beaten); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
-	if (Alarm > 0.f) { const float Was = FMath::Fmod(Alarm, 1.1f); Alarm -= Dt; if (FMath::Fmod(FMath::Max(0.f, Alarm), 1.1f) > Was) if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("horn"), GetActorLocation(), .8f, 1.15f); }
+	if (Alarm > 0.f) Alarm -= Dt;
 	if (!bDriven && V.SizeSquared() < .0009) Idle++; else Idle = 0;
 	if (Idle > 90) { if (Hull->IsAnyRigidBodyAwake()) Hull->PutAllRigidBodiesToSleep(); return; } // parked and settled
 	Drive(Dt);
@@ -196,7 +217,7 @@ void ADHCar::Drive(float Dt)
 			if (GetWorld()->LineTraceSingleByObjectType(H, O, O - Up * (WheelRadius + .30) * 100., FCollisionObjectQueryParams(ECC_WorldStatic), Q))
 			{
 				Ground++; C = FMath::Clamp(.30f - (float(H.Distance) * .01f - WheelRadius), 0.f, .40f); const FVector Pv = Hull->GetPhysicsLinearVelocityAtPoint(O) * .01; const double Rise = Pv | Up;
-				const double K = Mass * 9.8 * .25 / .14, D = Mass * (Rise < 0. ? 1.55 : 2.1); double N = FMath::Max(0., K * C - D * .275 * Rise); if (C > .27f) N += Mass * 120. * (C - .27);
+				const double K = Mass * 9.8 * .25 / .14, D = Mass * (Rise < 0. ? 5.2 : 7.4); /* over three times the original's dampers: one dip and it is over */ double N = FMath::Max(0., K * C - D * .275 * Rise); if (C > .27f) N += Mass * 120. * (C - .27);
 				FVector Wf = Fwd.RotateAngleAxis(FMath::RadiansToDegrees(I < 2 ? SteerNow : 0.f), Up); const FVector Nn = H.ImpactNormal; Wf = (Wf - Nn * (Wf | Nn)).GetSafeNormal(); const FVector Rt = Nn ^ Wf; const double Vl = Pv | Rt, Vf = Pv | Wf;
 				const double Hug = FMath::Lerp(1.f, Town, FMath::Clamp(FMath::Abs(SteerNow) * 7.f, 0.f, 1.f)); double Mu = ((I < 2 ? 1.10 : 1.04) + FMath::Min(FMath::Abs(Speed) * .007, .28)) * Tires;
 				double Fl = -Vl * Mass * .25 / Dt * .32, Ff = Drv * (I >= 2 ? .33 : .17), Bk = (bRev ? Throttle : Brake) + (FMath::Abs(Throttle) > .01f ? 0. : .05), Bf = Bk * Stopping * Bite * Mass * 9.8 * .30 * (I < 2 ? 1.15 : .75);

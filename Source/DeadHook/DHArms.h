@@ -8,7 +8,7 @@ struct FDHKey { float At = 0.f; uint32 Has = 0; FDHStance S; };
 struct FDHArm
 {
 	FString Id, Name, About, Form; bool bBig = false, bGun = false, bEach = false, bTwo = false; FVector Two = FVector(0);
-	float Hit = .23f, Time = .62f, Hurt = 1.f, Far = 2.f, Tire = .09f, Gap = 1.f, Load = 1.f, Kick = 0.f, Wide = 0.f, Gone = 0.f; int32 Price = 0, Life = 0, Holds = 0, Shot = 0;
+	float Hit = .23f, Time = .62f, Hurt = 1.f, Far = 2.f, Tire = .09f, Gap = 1.f, Load = 1.f, Kick = 0.f, Wide = 0.f, Gone = 0.f, Open = 2.3f; int32 Price = 0, Life = 0, Holds = 0, Shot = 0;
 };
 /** The tables out of the original (Content/Data/arms.json). */
 struct FDHArms

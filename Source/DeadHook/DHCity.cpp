@@ -37,13 +37,13 @@ void ADHCity::BeginPlay()
 {
 	Super::BeginPlay(); FParse::Value(FCommandLine::Get(), TEXT("Cars="), Cars); FParse::Value(FCommandLine::Get(), TEXT("Folk="), Folk); if (FParse::Param(FCommandLine::Get(), TEXT("Fixed"))) FMath::RandInit(7);
 	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (It->Kind == TEXT("tow")) Truck = *It;
-	for (const TCHAR* N : { TEXT("rain"), TEXT("traffic") }) if (USoundWave* W = Wave(N)) { W->bLooping = true; if (UAudioComponent* A = UGameplayStatics::SpawnSound2D(this, W, FCString::Strcmp(N, TEXT("rain")) ? .22f : .45f)) Beds.Add(A); }
+	for (const TCHAR* N : { TEXT("rain"), TEXT("traffic") }) if (USoundWave* W = Wave(N)) { W->bLooping = true; if (UAudioComponent* A = UGameplayStatics::SpawnSound2D(this, W, FCString::Strcmp(N, TEXT("rain")) ? .10f : .34f)) Beds.Add(A); }
 }
 
 USoundWave* ADHCity::Wave(const TCHAR* Name) { TObjectPtr<USoundWave>& W = Waves.FindOrAdd(Name); if (!W) W = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Sound/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!W) { W = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Sound/%s_0.%s_0"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!W) UE_LOG(LogTemp, Warning, TEXT("No sound called %s"), Name); } return W; }
 static USoundAttenuation* FallOff(UObject* On, TMap<int32, TObjectPtr<USoundAttenuation>>& All, float Far) { TObjectPtr<USoundAttenuation>& F = All.FindOrAdd(int32(Far)); if (!F) { F = NewObject<USoundAttenuation>(On); F->Attenuation.bAttenuate = true; F->Attenuation.bSpatialize = true; F->Attenuation.AttenuationShapeExtents = FVector(Far * .08f); F->Attenuation.FalloffDistance = Far; F->Attenuation.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound; } return F; }
 void ADHCity::Sound(const TCHAR* Name, const FVector& At, float Loud, float Pitch) { if (USoundWave* W = Wave(Name)) UGameplayStatics::PlaySoundAtLocation(this, W, At, Loud, Pitch, 0.f, FallOff(this, Falls, 4500.f)); }
-UAudioComponent* ADHCity::Loop(const TCHAR* Name, USceneComponent* On, float Far) { USoundWave* W = Wave(Name); if (!W) return nullptr; W->bLooping = true; return UGameplayStatics::SpawnSoundAttached(W, On, NAME_None, FVector(ForceInit), EAttachLocation::KeepRelativeOffset, true, .001f, 1.f, 0.f, FallOff(this, Falls, Far)); }
+UAudioComponent* ADHCity::Loop(const TCHAR* Name, USceneComponent* On, float Far) { USoundWave* W = Wave(Name); if (!W) return nullptr; W->bLooping = true; W->VirtualizationMode = EVirtualizationMode::PlayWhenSilent; /* or the engine throws away what starts softly, and it never comes back */ return UGameplayStatics::SpawnSoundAttached(W, On, NAME_None, FVector(ForceInit), EAttachLocation::KeepRelativeOffset, true, .001f, 1.f, FMath::FRand() * .9f * W->Duration, FallOff(this, Falls, Far), nullptr, false); }
 
 // ---- streets ---------------------------------------------------------------------------------------------------------
 bool ADHCity::Inside(const FVector2D& P) const { return FMath::Abs(P.X) < ADHTown::EX + 2. && FMath::Abs(P.Y) < ADHTown::EZ + 2.; }
