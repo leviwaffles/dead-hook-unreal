@@ -51,3 +51,5 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - Danny wears his old colours: the denim man's materials alone are greyer, bluer and less shiny (`Tools/editor/danny.py`); everybody else keeps the new look.
 - `DHSport` holds the pastimes of the original: the bag upstairs, street races for money or the cup, the demolition derby, and the harbor (Nick swims to a ladder, cars float and sink). The harbor has no floor any more, and the beam along the pier's edge stops nobody. The derby closes its list at once, since one plays alone here.
 - `.cache/parts.sh <script> <seconds> parts...` runs independent parts of a test side by side.
+- `DHFolk` holds what makes the street itself: rubbish that can be lifted, thrown and carried; twenty-one regulars with a home, friends and a timetable (hour kept in `Times["hour"]`, three minutes to the hour); and the lookout on the roof with binoculars, marks on the map and Danny on watch. Rubbish is taken out of the baked pieces and stays away until Nick is 400 m off.
+- Who has reached a shop, home or the subway ahead of the clock is not put on the street again until the clock has caught up.

@@ -8,7 +8,7 @@ class ADHCar; class ADHThing; class ADHPerson; class USpringArmComponent; class 
 UCLASS()
 class ADHNick : public ACharacter
 {
-	GENERATED_BODY()
+	GENERATED_BODY() friend class UDHFolk;
 public:
 	ADHNick(const FObjectInitializer& Oi);
 	virtual void BeginPlay() override;

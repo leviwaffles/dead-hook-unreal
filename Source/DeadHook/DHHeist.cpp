@@ -1,5 +1,6 @@
 // What is done about the bank: the prep nights, the planning wall, and the job by each of the three ways in.
 #include "DHBank.h"
+#include "DHFolk.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -177,6 +178,7 @@ void ADHBank::Wall()
 	}
 	Q.Foot = TEXT("It's on the wall. That doesn't mean it's a good idea"); Q.Cancel = [] {}; const float Rest = S()->Times.FindRef(TEXT("bank")); if (Rest > 0.f) { Row(FString::Printf(TEXT("They're still counting. Come back in %d minutes"), FMath::CeilToInt(Rest / 60.f)), TEXT(""), TEXT("")); Y()->Ask(Q); return; } if (!Prep(this, TEXT("looked"))) { Row(TEXT("Nobody has been inside since the last time. Go and look round"), TEXT(""), TEXT("")); Y()->Ask(Q); return; }
 	ToNight(); auto Turn = [this](const TCHAR* W, int32 Most) { const FString K = W; return [this, K, Most] { Did(this, *K, (Prep(this, *K) + 1) % (Most + 1)); Wall(); }; }; Row(FString::Printf(TEXT("%d guards, %d cameras. The police need about %d seconds"), GuardsN, CamsN, More), TEXT(""), TEXT("")); static const TCHAR* Lk[] = { TEXT("an old lock"), TEXT("a good lock"), TEXT("a new lock") }; Row(FString::Printf(TEXT("The vault has %s. It takes a while"), Lk[Lock]), TEXT(""), TEXT("")); Row(TEXT("The way in"), Wn[Way - 1], TEXT("Press to change it"), [this, Way] { Did(this, TEXT("way"), Way % 3 + 1); Wall(); });
+	if (UDHFolk* Fo = UDHFolk::Get(this)) if (Fo->Cards() > 0) Row(TEXT("People you know"), FString::Printf(TEXT("%d"), Fo->Cards()), TEXT("Where they go, and when"), [this, Fo] { Fo->Wall([this] { Wall(); }); });
 	static const TCHAR* Dn[] = { TEXT("He carries bags"), TEXT("He brings the truck round to the back"), TEXT("He keeps watch, and buys you 30 seconds") }; static const TCHAR* Rn[] = { TEXT("She stays out of it"), TEXT("She gets the plans"), TEXT("She keeps the alarm company talking") }; static const TCHAR* Ru[] = { TEXT(""), TEXT("One guard and one camera less, and the lock goes quicker"), TEXT("35 seconds more before the police are there") }; if (S()->Level(TEXT("hand"))) Row(TEXT("Danny"), Dn[Prep(this, TEXT("danny")) % 3], TEXT("Press to change it"), Turn(TEXT("danny"), 2)); else Row(TEXT("Danny"), TEXT("He doesn't work here yet"), TEXT("")); Row(TEXT("Ruth"), Rn[Prep(this, TEXT("ruth")) % 3], Ru[Prep(this, TEXT("ruth")) % 3], Turn(TEXT("ruth"), 2)); Row(TEXT("That's the plan"), TEXT(""), TEXT("Then drive to the bank"), [this] { Did(this, TEXT("set"), 1); Y()->Tell(TEXT("Now it's a plan. The bank is on Mercer, three blocks east")); Y()->Job(TEXT("bank")); }); Y()->Ask(Q);
 }
 void ADHBank::Plan(float Dt) { const FVector P = UDHGarage::At(1.1, 2.3, 4.56); Mark(P); if (!Y()->Sheet.Rows.Num()) Take(TEXT("Look at the planning wall"), P, 2.6f, 0.f, [this] { Wall(); }); }

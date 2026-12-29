@@ -1,5 +1,6 @@
 // What Nick sees: through his eyes, from behind, over the shoulder; and in a car from behind, further back, the driver's seat, the bonnet, the bumper and the front wheel.
 #include "DHNick.h"
+#include "DHFolk.h"
 #include "DHBike.h"
 #include "DHCar.h"
 #include "DHDocks.h"
@@ -28,7 +29,7 @@ bool ADHNick::Outside() const { return Car ? CarShot != 3 : Eyes > .2f; }
 
 void ADHNick::CalcCamera(float Dt, FMinimalViewInfo& Out)
 {
-	Super::CalcCamera(Dt, Out); if (Seen == GFrameCounter) { Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; return; } Seen = GFrameCounter; Dt = FMath::Clamp(Dt, 0.f, .1f);
+	Super::CalcCamera(Dt, Out); if (Seen == GFrameCounter) { Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; return; } Seen = GFrameCounter; Dt = FMath::Clamp(Dt, 0.f, .1f); if (const UDHFolk* Fo = UDHFolk::Get(this)) if (Fo->bWatch) { const float Tw = GetWorld()->GetTimeSeconds(); View = FTransform(FRotator(Fo->Pitch + .05 * FMath::Sin(Tw * 1.3), Fo->Yaw + .06 * FMath::Sin(Tw * .9), 0.), UDHFolk::Eye()); ViewFov = Fo->Fov; Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; return; }
 	const UDHState* St = UDHState::Get(this); const float Fov = St ? St->Fov : 74.f; float Want = Fov;
 	for (float Left = Dt; Left > 0.f;) { const float H = FMath::Min(Left, .008f); KickV += (KickP * -170. - KickV * 17.) * H; KickP += KickV * H; Left -= H; }
 	if ((Car != nullptr) != bWasCar) { bWasCar = Car != nullptr; if (bSeenOnce) { Blend = 0.f; BlendFrom = View; } if (Car) { Chase = Car->GetActorRotation().Yaw; Surge = SwingBy = FarBack = 0.f; WasSpeed = Car->Speed; Bob = FVector(0); } else EyeZ = -1e9; }

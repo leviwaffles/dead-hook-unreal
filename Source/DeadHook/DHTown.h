@@ -57,6 +57,7 @@ public:
 	TSharedPtr<FDHSet> Find(const FString& Name) const { const TSharedPtr<FDHSet>* S = Sets.Find(Name); return S ? *S : nullptr; }
 	/** Puts a set down for good, or finds the one that stands already. */
 	ADHPiece* Put(const FString& Name, const FTransform& At = FTransform::Identity, bool bNow = false); void Take(const FString& Name); ADHPiece* Standing(const FString& Name) const; void Each(TFunctionRef<void(const FString&, ADHPiece*)> Do) const { for (const auto& F : Fixed) if (IsValid(F.Value)) Do(F.Key, F.Value); }
+	/** Every piece that stands round that place. */ void Around(const FVector& P, TArray<ADHPiece*>& Out) const { const FIntPoint Q = CellOf(P); for (const auto* L : { &Blocks, &Tiles }) for (const auto& B : *L) if (IsValid(B.Value) && FMath::Abs(B.Key.X - Q.X) < 2 && FMath::Abs(B.Key.Y - Q.Y) < 2) Out.Add(B.Value); for (const auto& B : Fixed) if (IsValid(B.Value)) Out.Add(B.Value); }
 	/** All that is near is there. */
 	bool Ready() const { return bReady; } bool Settled() const { return bSettled; } int32 Frames = 0; void Parks(FIntPoint C, TArray<FTransform>& Out) const; void Fill(const FVector& P, double Seconds); bool Loaded(const FVector& P) const;
 	bool Fetch(FDHSet& S) { return Ask(S, false); } FTransform Frame(FIntPoint C) const { return CellFrame(C); } const TArray<TArray<FVector>>& Climbs(FIntPoint C); void Power(bool bOn); bool bPower = true, bBelow = false; UMaterialInterface* Lamp(int32 I) const;

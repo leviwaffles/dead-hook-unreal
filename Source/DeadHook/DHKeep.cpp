@@ -1,4 +1,5 @@
 #include "DHKeep.h"
+#include "DHFolk.h"
 #include "DHPaper.h"
 #include "DHDog.h"
 #include "DHBadge.h"
@@ -53,9 +54,9 @@ void ADHKeep::Point(const FVector& P) { ADHStory* Q = Y(); if (Q->Night > 0 || !
 /** Everything there is to know about somebody, made up the first time it matters. */
 FDHGuest ADHKeep::File(ADHPerson* P, const FString& Want) const
 {
-	FString K = Want; const auto All = Folks()->GetObjectField(TEXT("kinds")); if (K.IsEmpty() && P->bCop) K = TEXT("officer"); if (K.IsEmpty()) { TArray<FString> L; for (const auto& X : All->Values) { const auto D = X.Value->AsObject(); if ((D->HasField(TEXT("cop")) && FMath::FRand() < .55f) || (D->HasField(TEXT("costa")) && FMath::RandBool())) continue; for (const auto& V : D->GetArrayField(TEXT("looks"))) if (int32(V->AsNumber()) == P->Skin) { L.Add(FString(X.Key)); break; } } K = L.Num() ? L[FMath::RandRange(0, L.Num() - 1)] : P->Woman() ? FString(TEXT("nurse")) : FString(TEXT("mover")); }
+	const int32 Rn = UDHFolk::Who(P); FString K = Rn >= 0 ? UDHFolk::KindOf(Rn) : Want; const auto All = Folks()->GetObjectField(TEXT("kinds")); if (K.IsEmpty() && P->bCop) K = TEXT("officer"); if (K.IsEmpty()) { TArray<FString> L; for (const auto& X : All->Values) { const auto D = X.Value->AsObject(); if ((D->HasField(TEXT("cop")) && FMath::FRand() < .55f) || (D->HasField(TEXT("costa")) && FMath::RandBool())) continue; for (const auto& V : D->GetArrayField(TEXT("looks"))) if (int32(V->AsNumber()) == P->Skin) { L.Add(FString(X.Key)); break; } } K = L.Num() ? L[FMath::RandRange(0, L.Num() - 1)] : P->Woman() ? FString(TEXT("nurse")) : FString(TEXT("mover")); }
 	const auto D = KindOf(K); auto Rng = [&](const TCHAR* F) { const auto& A = D->GetArrayField(F); return FMath::FRandRange(float(A[0]->AsNumber()), float(A[1]->AsNumber())); }; FDHGuest G; G.Id = St()->Number++; G.Kind = K; G.Look = P->bCop ? -1 : P->Skin; G.bWoman = P->Woman(); G.Nerve = Rng(TEXT("nerve")); G.Money = FMath::RoundToInt(Rng(TEXT("money")) / 5.f) * 5; G.Secret = Any(D->GetArrayField(TEXT("secrets"))); G.bLiar = FMath::FRand() < (K == TEXT("priest") ? 0.f : K == TEXT("gambler") ? .75f : .28f);
-	const auto& Nm = Folks()->GetArrayField(G.bWoman ? TEXT("women") : TEXT("men")); for (int32 I = 0; I < 30; I++) { G.Name = Any(Nm); if (!St()->Guests.ContainsByPredicate([&](const FDHGuest& X) { return X.Name == G.Name; })) break; } return G;
+	const auto& Nm = Folks()->GetArrayField(G.bWoman ? TEXT("women") : TEXT("men")); for (int32 I = 0; I < 30; I++) { G.Name = Any(Nm); if (!St()->Guests.ContainsByPredicate([&](const FDHGuest& X) { return X.Name == G.Name; })) break; } if (Rn >= 0) { G.Name = UDHFolk::NameOf(Rn); const auto& Mn = D->GetArrayField(TEXT("money")); const int32 Lo = int32(Mn[0]->AsNumber()), Hi = int32(Mn[1]->AsNumber()); G.Money = Lo + (Rn * 37) % FMath::Max(1, Hi - Lo); } return G;
 }
 static FString Tag(int32 Id) { return FString::Printf(TEXT("guest%d"), Id); }
 static int32 IdOf(const ADHPerson* P) { for (const FName& T : P->Tags) { const FString S = T.ToString(); if (S.StartsWith(TEXT("guest"))) return FCString::Atoi(*S.Mid(5)); } return 0; }

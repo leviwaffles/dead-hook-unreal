@@ -1,4 +1,5 @@
 #include "DHGrab.h"
+#include "DHFolk.h"
 #include "DHPaper.h"
 #include "DHCity.h"
 #include "DHNick.h"
@@ -120,7 +121,7 @@ bool UDHGrab::March(ADHPerson* P, const FVector& To, float Sp, float Dt)
 /** People at the tables: put there when he is near, taken away when he is not. */
 void UDHGrab::Fill(int32 I)
 {
-	static const int32 Many[5] = { 6, 1, 1, 6, 3 }; TArray<FSeat> L = SeatsOf(I); for (int32 K = L.Num() - 1; K > 0; K--) L.Swap(K, FMath::RandRange(0, K)); for (int32 K = 0; K < Many[I] && L.Num(); K++) { const FSeat Q = L.Pop(); if (FMath::FRand() < .25f) continue; ADHPerson* P = ADHPerson::Make(this, At(I, Q.U, Q.V), Q.Yaw, FMath::RandRange(0, 6)); P->bSitting = true; P->GetCharacterMovement()->DisableMovement(); P->SetActorEnableCollision(false); P->SetActorLocation(At(I, Q.U, Q.V, Q.H * 100. + 32.)); P->Tags.Add(TEXT("guest")); if (Q.bStool) P->Tags.Add(TEXT("stool")); Seated[I].Add(P); }
+	static const int32 Many[5] = { 6, 1, 1, 6, 3 }; TArray<FSeat> L = SeatsOf(I); for (int32 K = L.Num() - 1; K > 0; K--) L.Swap(K, FMath::RandRange(0, K)); UDHFolk* Fo = UDHFolk::Get(this); static const TCHAR* Sh[5] = { TEXT("diner"), TEXT("clothes"), TEXT("pawn"), TEXT("bar"), TEXT("guns") }; const TArray<int32> Rg = Fo ? Fo->At(Sh[I]) : TArray<int32>(); for (int32 K = 0; K < FMath::Max(Many[I], Rg.Num()) && L.Num(); K++) { const FSeat Q = L.Pop(); const int32 Rn = Rg.IsValidIndex(K) ? Rg[K] : -1; if (Rn < 0 && FMath::FRand() < .25f) continue; ADHPerson* P = ADHPerson::Make(this, At(I, Q.U, Q.V), Q.Yaw, Rn >= 0 ? UDHFolk::LookOf(Rn) : FMath::RandRange(0, 6)); if (Rn >= 0) Fo->Tag(P, Rn); P->bSitting = true; P->GetCharacterMovement()->DisableMovement(); P->SetActorEnableCollision(false); P->SetActorLocation(At(I, Q.U, Q.V, Q.H * 100. + 32.)); P->Tags.Add(TEXT("guest")); if (Q.bStool) P->Tags.Add(TEXT("stool")); Seated[I].Add(P); }
 }
 void UDHGrab::Rise(ADHPerson* P) { P->bSitting = false; P->Body().Fix = 0.f; P->Body().Special = TEXT(""); const FVector F = P->GetActorForwardVector(); FVector Q = P->GetActorLocation(); Q += P->Tags.Contains(TEXT("stool")) ? FVector(0, 65., 0) : FVector(0, -75., 0.) + F * 10.; Q.Z = FloorZ + 95.; P->SetActorLocation(Q, false, nullptr, ETeleportType::TeleportPhysics); P->SetActorEnableCollision(true); P->GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); P->GetCharacterMovement()->SetMovementMode(MOVE_Walking); }
 /** Out of the door, as fast as it goes, and away. */
