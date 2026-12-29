@@ -29,8 +29,8 @@ for who, f in IDS.items():
         if c: MEL.set_material_instance_texture_parameter_value(j, 't_c', c)
         else: q.append('no picture for ' + n)
         if has: MEL.set_material_instance_texture_parameter_value(j, 't_n', EAL.load_asset(nn))
-        tint = (.71, .64, .60) if head else (.073, .078, .106) if who == 'Nick' else (.02, .02, .022) if 'pistol' in n else (.8, .8, .82)
-        for k, v in dict(has_n=1. if has else 0., cloth=0. if head else 1., rough=.55 if head else .8).items(): MEL.set_material_instance_scalar_parameter_value(j, k, v)
+        tint = (.52, .50, .50) if 'm007_head' in n else (.71, .64, .60) if head else (.073, .078, .106) if who == 'Nick' else (.02, .02, .022) if 'pistol' in n else (.50, .56, .72) if 'm007' in n else (.8, .8, .82)
+        for k, v in dict(has_n=1. if has else 0., cloth=0. if head else 1., rough=.72 if 'm007_head' in n else .55 if head else .8, desat=.35 if 'm007' in n else 0.).items(): MEL.set_material_instance_scalar_parameter_value(j, k, v)
         MEL.set_material_instance_vector_parameter_value(j, 'tint', U.LinearColor(*tint, 1.)); s.set_editor_property('material_interface', j); mats[i] = s; q.append(n)
     m.set_editor_property('materials', mats); log[who] = q + [round(m.get_bounds().box_extent.z)]
 EAL.save_directory('/Game/People', False, True); R = {'who': log, 'bones': bones, 'moves': [n for n in AN if have(n)], 's': round(time.time() - t0)}

@@ -1,4 +1,5 @@
 // What Nick does with the thing in his hand: blows, shots, loading, choosing. The numbers are those of the original (DHArms).
+#include "DHSport.h"
 #include "DHArms.h"
 #include "DHPaper.h"
 #include "DHCar.h"
@@ -67,6 +68,7 @@ void ADHNick::Swing()
 		for (const auto& Q : L) { ADHPerson* P = Q.Value; bLaw |= P->bCop; bInnocent |= !P->bFoe && !P->bKeep; const FVector To = (P->GetActorLocation() - Me).GetSafeNormal2D(); float M1 = M * (bStrong && W != 4 ? 2.f : 1.f); if (P->Dodges(Moves.Act, bBig || (A && A->Id == TEXT("sledge")), To, M1)) continue; if (W == 4 && FMath::FRand() < .22f) M1 = 999.f; P->Hurt(M1, To); P->Take(Moves.Act, To, bBig); }
 		if (A && A->Id != TEXT("crowbar")) Worked(Hit + FVector(0, 0, 40.)); if (bLaw) City->Crime(1.f, Me, TEXT("You hit an officer")); else if (bInnocent) City->Crime(.35f, Me, TEXT("They saw that")); return;
 	}
+	if (UDHSport* Sp = UDHSport::Get(this)) if (Sp->Punch(this, A ? FMath::Min(1.6, A->Far - .2) * 100. : 125., W == 4 ? TEXT("shove") : Moves.Act, bHeavy, W == 4, A && A->Id != TEXT("knuckles") ? 1.25f : 1.f)) return;
 	if (W == 4) return; const double Arm1 = A ? FMath::Min(2.2f, A->Far - .3f) * 100. : 145.;
 	for (double Turn : { 0., 20., -20. }) for (double H : { 35., -10., 70. }) { FHitResult R; FCollisionQueryParams Q(SCENE_QUERY_STAT(DHBlow), false, this); const FVector E = Me + FVector(0, 0, H); if (GetWorld()->LineTraceSingleByObjectType(R, E, E + F.RotateAngleAxis(Turn, FVector(0, 0, 1)) * Arm1, FCollisionObjectQueryParams(ECC_PhysicsBody), Q)) if (ADHCar* C = Cast<ADHCar>(R.GetActor())) { Batter(C, R.ImpactPoint, F, A && A->Id != TEXT("knuckles"), bHeavy); Shake = FMath::Max(Shake, bHeavy ? .34f : .2f); return; } }
 	FHitResult R; FCollisionQueryParams Q(SCENE_QUERY_STAT(DHBlow), false, this); const FVector E = Me + FVector(0, 0, 60.); if (GetWorld()->LineTraceSingleByObjectType(R, E, E + F * 110., FCollisionObjectQueryParams(ECC_WorldStatic), Q)) { City->Sound(*FString::Printf(TEXT("block_%d"), FMath::RandRange(0, 2)), R.ImpactPoint, .4f); Shake = FMath::Max(Shake, .16f); }

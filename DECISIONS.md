@@ -48,3 +48,6 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - `DHGrab` holds people, stores and the standoff; `DHPaper` the newspaper, hints and the raid switch; `DHWords.h` is made from the old scripts.
 - Police draw only in Free Roam at three badges; the nights of the story keep their own balance.
 - The photograph is cut from the middle of the finished picture, where nothing is written. Papers lie in `Saved/DeadHook/papers`.
+- Danny wears his old colours: the denim man's materials alone are greyer, bluer and less shiny (`Tools/editor/danny.py`); everybody else keeps the new look.
+- `DHSport` holds the pastimes of the original: the bag upstairs, street races for money or the cup, the demolition derby, and the harbor (Nick swims to a ladder, cars float and sink). The harbor has no floor any more, and the beam along the pier's edge stops nobody. The derby closes its list at once, since one plays alone here.
+- `.cache/parts.sh <script> <seconds> parts...` runs independent parts of a test side by side.

@@ -61,7 +61,7 @@ void ADHStory::Speak(float Dt)
 // ---- a night begins --------------------------------------------------------------------------------------------------
 void ADHStory::Foe(const FString& Id, const FVector& At, const FDHJson& O)
 {
-	static const TCHAR* L[] = { TEXT("jacket"), TEXT("brown"), TEXT("coat"), TEXT("denim"), TEXT("worker") }; const FString Lk = List(O, TEXT("look")) ? (*List(O, TEXT("look")))[0]->AsString() : FString(L[FMath::Abs(int32(GetTypeHash(Id))) % 5]); ADHPerson* P = ADHPerson::Make(this, At + FVector(0, 0, 5.), 0.f, ADHPerson::LookOf(Lk)); P->bFoe = true; P->Hp = Num(O, TEXT("hp"), 70.); P->Might = Num(O, TEXT("might"), .8); P->bArmed = Yes(O, TEXT("armed")); P->Who = Id; Folk.Add(Id, P); Foes.Add(P);
+	static const TCHAR* L[] = { TEXT("jacket"), TEXT("brown"), TEXT("coat"), TEXT("denim"), TEXT("worker") }; const FString Lk = Id == TEXT("danny") || Id == TEXT("dan") ? FString(TEXT("denim")) : List(O, TEXT("look")) ? (*List(O, TEXT("look")))[0]->AsString() : FString(L[FMath::Abs(int32(GetTypeHash(Id))) % 5]); ADHPerson* P = ADHPerson::Make(this, At + FVector(0, 0, 5.), 0.f, ADHPerson::LookOf(Lk)); P->bFoe = true; P->Hp = Num(O, TEXT("hp"), 70.); P->Might = Num(O, TEXT("might"), .8); P->bArmed = Yes(O, TEXT("armed")); P->Who = Id; Folk.Add(Id, P); Foes.Add(P);
 }
 void ADHStory::Setup(const FDHJson& N)
 {

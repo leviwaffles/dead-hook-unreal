@@ -1,4 +1,5 @@
 #include "DHCity.h"
+#include "DHSport.h"
 #include "DHDanny.h"
 #include "DHDeep.h"
 #include "DHBadge.h"
@@ -204,7 +205,7 @@ int32 ADHCity::Cash() const { const UDHState* S = UDHState::Get(this); return S 
 bool ADHCity::Sees(const FVector& From, double Reach) const { ADHNick* N = Nick(); if (!N) return false; const FVector P = N->Where() + FVector(0, 0, 50.); if (FVector::Dist(From, P) > Reach * 100.) return false; FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, From + FVector(0, 0, 70.), P, FCollisionObjectQueryParams(ECC_WorldStatic)); }
 
 void ADHCity::Crime(float Much, const FVector& Where, const FString& Say)
-{
+{ if (const UDHSport* Sp = UDHSport::Get(this)) if (Sp->Riding()) return;
 	if (const ADHDeep* Dp = ADHDeep::Get(this)) if (Dp->Under(Where)) return; /* nobody down there calls anybody */ if (ADHBadge* Bg = ADHBadge::Get(this)) if (Bg->Covers(Much)) return; bool bLaw = false, bFolk = false; auto Clear = [&](const FVector& E) { FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, E + FVector(0, 0, 60.), Where + FVector(0, 0, 80.), FCollisionObjectQueryParams(ECC_WorldStatic)); };
 	for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) { if (It->Mood == ADHPerson::Down) continue; const double D = FVector::Dist(It->GetActorLocation(), Where) * .01; if (D < (It->bCop ? 45. : 28.) && Clear(It->GetActorLocation())) { (It->bCop ? bLaw : bFolk) = true; if (!It->bCop && Much > .6f && D < 16.) It->Scare(Where, 6.f); } }
 	if (Much > .6f) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Frighten(Where); if (!bLaw && !bFolk) { if (Wanted == 0) Tell(TEXT("Nobody saw that")); return; }
@@ -213,7 +214,8 @@ void ADHCity::Crime(float Much, const FVector& Where, const FString& Say)
 void ADHCity::Struck(ADHPerson* P, ADHCar* By, float Speed) { UE_LOG(LogTemp, Display, TEXT("STRUCK %s at %.1f by %s"), P->bCop ? TEXT("officer") : TEXT("person"), Speed, By->bPlayer ? TEXT("Nick") : TEXT("traffic")); if (By->bPlayer) Crime(P->bCop ? 1.6f : Speed > 11.f ? 1.4f : .9f, P->GetActorLocation(), TEXT("They saw you run somebody down")); }
 void ADHCity::Crashed(ADHCar* C, float Hard)
 {
-	static const TCHAR* S[] = { TEXT("crash_0"), TEXT("crash_1"), TEXT("crash_3") }; Sound(S[FMath::RandRange(0, 2)], C->GetActorLocation(), FMath::Clamp(Hard * .12f, .2f, 1.f)); ADHNick* N = Nick(); if (!N || !N->Car || FVector::Dist2D(N->Car->GetActorLocation(), C->GetActorLocation()) > 800.) return;
+	UDHSport* Sp = UDHSport::Get(this); if (Sp) Sp->Hit(C, Hard); const bool bGame = Sp && Sp->Riding();
+	static const TCHAR* S[] = { TEXT("crash_0"), TEXT("crash_1"), TEXT("crash_3") }; Sound(S[FMath::RandRange(0, 2)], C->GetActorLocation(), FMath::Clamp(Hard * .12f, .2f, 1.f)); ADHNick* N = Nick(); if (bGame || !N || !N->Car || FVector::Dist2D(N->Car->GetActorLocation(), C->GetActorLocation()) > 800.) return;
 	for (FDHDriver& D : Drivers) if (D.Car == C && !D.bUnit) D.Panic = 6.f; else if (D.Car == C && Hard > 4.f && Wanted == 0) Crime(.6f, C->GetActorLocation(), TEXT("You hit a police car"));
 }
 void ADHCity::Took(ADHCar* C) { Crime(.7f, C->GetActorLocation(), TEXT("They're calling the police")); }
