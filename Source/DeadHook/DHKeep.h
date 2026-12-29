@@ -21,7 +21,7 @@ public:
 	/** A night of the story asks one of them; Next() when it is out. */
 	void Tale(ADHPerson* P, const FString& Text); void TaleWork(float Dt); bool TaleGo(); void TaleStop();
 	/** What a tip adds to a job of this kind; uses the tip up. */
-	float Boost(const FString& Kind, bool& bLie); void Raid(); bool Raided() const { return RaidT > 0.f; } static bool High(const FVector& P); static bool InHouse(const FVector& P);
+	float Boost(const FString& Kind, bool& bLie); void Raid(); bool Raided() const { return RaidT > 0.f; } static bool High(const FVector& P); static bool InHouse(const FVector& P); /** Where the raid switch hangs. */ static FVector Lever();
 	FString Where(const FVector& P) const;
 	/** For tests: brings somebody in off the street. */
 	ADHPerson* Test(int32 Look); int32 Count() const; int32 Free() const; static constexpr int32 Chair = 13; TArray<TWeakObjectPtr<ADHPerson>> Squad;

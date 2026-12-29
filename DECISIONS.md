@@ -42,3 +42,9 @@
 - "Our base for a while" on Danny's page makes the bus the place to wake up.
 - Crash: the weapon ring picked a slot before the first one when pointed up and left.
 - The packed game of 10:44 did not start: the command line was read before the program had one. `pack.sh` now starts the packed game and says START OK or START FAILED.
+
+## Bringing the old mechanics back, group 1 and 2 (2026-12-29)
+Fists (stance, strings of blows, guard, a well timed block opens them up, step-in, kicks), grabbing from behind, hostages, tying, the five stores with guests and robberies, the standoff with its negotiator, police and Wayne with guns, hands on the steering wheel, hot-wiring, wipers, first-time hints, the Morning Ballast with a photograph, the raid switch. Numbers and texts are those of the Godot game. Left as the user made them: motorcycles, bus, underground, trust, wreck sellers, snatch hook, graphics.
+- `DHGrab` holds people, stores and the standoff; `DHPaper` the newspaper, hints and the raid switch; `DHWords.h` is made from the old scripts.
+- Police draw only in Free Roam at three badges; the nights of the story keep their own balance.
+- The photograph is cut from the middle of the finished picture, where nothing is written. Papers lie in `Saved/DeadHook/papers`.

@@ -6,10 +6,11 @@
 void FDHPoseProxy::PreUpdate(UAnimInstance* In, float Dt) { FAnimSequencerInstanceProxy::PreUpdate(In, Dt); Pose = CastChecked<UDHPoseAnim>(In)->Pose; }
 bool FDHPoseProxy::Evaluate(FPoseContext& Out)
 {
-	const bool bOk = FAnimSequencerInstanceProxy::Evaluate(Out); if (Pose.Pin < .01f && Pose.WF < .01f && Pose.WL < .01f && Pose.WR < .01f && FMath::Abs(Pose.Twist) + FMath::Abs(Pose.Lean) + FMath::Abs(Pose.Tilt) < .01f) return bOk;
+	const bool bOk = FAnimSequencerInstanceProxy::Evaluate(Out); if (Pose.Pin < .01f && Pose.Stand < .01f && Pose.WF < .01f && Pose.WL < .01f && Pose.WR < .01f && FMath::Abs(Pose.Twist) + FMath::Abs(Pose.Lean) + FMath::Abs(Pose.Tilt) < .01f) return bOk;
 	const FBoneContainer& B = Out.Pose.GetBoneContainer(); auto Bone = [&](const TCHAR* N) { const int32 I = B.GetPoseBoneIndexForBoneName(FName(N)); return I == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : B.MakeCompactPoseIndex(FMeshPoseBoneIndex(I)); };
 	FCSPose<FCompactPose> C; C.InitPose(Out.Pose); TArray<FBoneTransform> T; const FCompactPoseBoneIndex Sp = Bone(TEXT("Bip01-Spine1"));
 	if (const FCompactPoseBoneIndex Pv = Bone(TEXT("Bip01-Pelvis")); Pose.Pin > .01f && Pv.IsValid()) { FTransform X = C.GetComponentSpaceTransform(Pv); FVector Q = X.GetLocation(); Q.Y *= 1. - Pose.Pin; Q.X = FMath::Lerp(Q.X, FMath::Clamp(Q.X, -4., 4.), double(Pose.Pin)); X.SetLocation(Q); T.Add(FBoneTransform(Pv, X)); C.LocalBlendCSBoneTransforms(T, 1.f); T.Reset(); } // the recorded steps go nowhere: he does that himself
+	if (const FCompactPoseBoneIndex Pv = Bone(TEXT("Bip01-Pelvis")); Pose.Stand > .01f && Pv.IsValid()) { FTransform X = C.GetComponentSpaceTransform(Pv); X.AddToTranslation(FVector(-Pose.Hips.X, Pose.Hips.Z, Pose.Hips.Y) * 100. * Pose.Stand); X.SetRotation((FQuat(FVector(0, 0, 1), Pose.HipTurn * Pose.Stand) * X.GetRotation()).GetNormalized()); T.Add(FBoneTransform(Pv, X)); C.LocalBlendCSBoneTransforms(T, 1.f); T.Reset(); }
 	if (Sp.IsValid()) { FTransform X = C.GetComponentSpaceTransform(Sp); X.SetRotation((FQuat(FVector(0, 0, 1), -Pose.Twist) * FQuat(FVector(-1, 0, 0), Pose.Lean) * FQuat(FVector(0, 1, 0), Pose.Tilt) * X.GetRotation()).GetNormalized()); T.Add(FBoneTransform(Sp, X)); C.LocalBlendCSBoneTransforms(T, 1.f); }
 	for (int32 I = 0; I < 2; I++)
 	{
@@ -22,7 +23,7 @@ bool FDHPoseProxy::Evaluate(FPoseContext& Out)
 	if (Pose.WF > .01f) for (int32 I = 0; I < 2; I++) // legs round a motorcycle: feet on the pegs, knees out and ahead
 	{
 		const FCompactPoseBoneIndex U = Bone(I ? TEXT("Bip01-R-Thigh") : TEXT("Bip01-L-Thigh")), F = Bone(I ? TEXT("Bip01-R-Calf") : TEXT("Bip01-L-Calf")), H = Bone(I ? TEXT("Bip01-R-Foot") : TEXT("Bip01-L-Foot")); if (!U.IsValid() || !F.IsValid() || !H.IsValid()) continue;
-		FTransform A = C.GetComponentSpaceTransform(U), M = C.GetComponentSpaceTransform(F), E = C.GetComponentSpaceTransform(H); const FVector P = I ? Pose.FR : Pose.FL, Goal(-P.X * 100., P.Z * 100., P.Y * 100.), Pole = (A.GetLocation() + Goal) * .5 + FVector(I ? -14. : 14., 60., 26.);
+		FTransform A = C.GetComponentSpaceTransform(U), M = C.GetComponentSpaceTransform(F), E = C.GetComponentSpaceTransform(H); const FVector P = I ? Pose.FR : Pose.FL, Goal(-P.X * 100., P.Z * 100., P.Y * 100.), Pole = (A.GetLocation() + Goal) * .5 + (Pose.Stand > .01f ? FVector(I ? -9. : 9., 60., 8.) : FVector(I ? -14. : 14., 60., 26.));
 		AnimationCore::SolveTwoBoneIK(A, M, E, Pole, Goal, false, 1., 1.); T.Reset(); T.Add(FBoneTransform(U, A)); T.Add(FBoneTransform(F, M)); T.Add(FBoneTransform(H, E)); T.Sort([](const FBoneTransform& L, const FBoneTransform& R) { return L.BoneIndex < R.BoneIndex; }); C.LocalBlendCSBoneTransforms(T, Pose.WF);
 	}
 	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(C), Out.Pose);

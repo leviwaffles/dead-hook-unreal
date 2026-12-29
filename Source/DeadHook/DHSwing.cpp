@@ -1,9 +1,11 @@
 // What Nick does with the thing in his hand: blows, shots, loading, choosing. The numbers are those of the original (DHArms).
 #include "DHArms.h"
+#include "DHPaper.h"
 #include "DHCar.h"
 #include "DHCity.h"
 #include "DHDeep.h"
 #include "DHNick.h"
+#include "DHNet.h"
 #include "DHPerson.h"
 #include "DHState.h"
 #include "Camera/CameraComponent.h"
@@ -18,18 +20,38 @@
 #include "Kismet/GameplayStatics.h"
 
 static UStaticMesh* ArmMesh(const FString& Id) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Arms/arm_%s.arm_%s"), *Id, *Id), nullptr, LOAD_NoWarn | LOAD_Quiet); }
+/** Into the right hand, the way it is held, whoever's hand it is. */
+static void Place(USkeletalMeshComponent* M, UStaticMeshComponent* Tool) { USkeletalMesh* HandOf = M->GetSkeletalMeshAsset(); if (HandOf) { const FReferenceSkeleton& K = HandOf->GetRefSkeleton(); auto L = [&](const TCHAR* N) { const int32 I = K.FindBoneIndex(FName(N)); return I == INDEX_NONE ? FVector(1, 0, 0) : K.GetRefBonePose()[I].GetTranslation(); }; const FVector F = L(TEXT("Bip01-R-Finger2")).GetSafeNormal(); FVector U = L(TEXT("Bip01-R-Finger1")) - L(TEXT("Bip01-R-Finger4")); U = (U - F * (U | F)).GetSafeNormal(); const FVector P = F ^ U; const double Sc = FMath::Max(.01, M->GetSocketTransform(TEXT("Bip01-R-Hand")).GetScale3D().X); Tool->SetRelativeLocationAndRotation((F * 8.5 + P * 3.2) / Sc, FRotationMatrix::MakeFromYZ(-F, U).ToQuat()); } }
+void FDHArms::Put(USkeletalMeshComponent* M, UStaticMeshComponent* Tool, const FString& Id) { Tool->SetStaticMesh(Id.IsEmpty() ? nullptr : ArmMesh(Id)); Place(M, Tool); }
 bool ADHNick::Gun() const { const UDHState* S = UDHState::Get(this); return S && FDHArms::Gun(S->Hand); }
 
+ADHPerson* ADHNick::InFront(double Far, double Cone) const
+{
+	const FVector F = GetActorForwardVector(), Me = GetActorLocation(); ADHPerson* B = nullptr; double Bd = Far; for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) { if (It->Mood == ADHPerson::Down || It->Mood == ADHPerson::Held || It->Mood == ADHPerson::Stowed || It->Mood == ADHPerson::Ride) continue; const FVector D = It->GetActorLocation() - Me; if (FMath::Abs(D.Z) < 120. && D.Size2D() < Bd && (D.GetSafeNormal2D() | F) > Cone) { Bd = D.Size2D(); B = *It; } } return B;
+}
+/** What goes best after the last one: hands first, then a knee or an elbow in close, a kick with room for it, and something big to finish. */
+FString ADHNick::NextBlow() const
+{
+	auto Any = [](std::initializer_list<const TCHAR*> L) { return FString(*(L.begin() + FMath::RandRange(0, int32(L.size()) - 1))); }; const ADHPerson* M = Aimed.Get(); const double Gap = M ? FVector::Dist2D(M->GetActorLocation(), GetActorLocation()) : 900.; if (M && M->Hp < 24.f && LastBlow != TEXT("jab")) return Gap > 100. ? Any({ TEXT("upper"), TEXT("over"), TEXT("round"), TEXT("kick") }) : Any({ TEXT("upper"), TEXT("elbow"), TEXT("knee") });
+	if (LastBlow == TEXT("jab")) return TEXT("cross"); if (LastBlow == TEXT("cross")) return Any({ TEXT("hook"), TEXT("hook"), TEXT("body") }); if (LastBlow == TEXT("hook") || LastBlow == TEXT("body")) return Gap < 110. ? Any({ TEXT("upper"), TEXT("elbow"), TEXT("knee") }) : Any({ TEXT("upper"), TEXT("over"), TEXT("kick"), TEXT("round") }); return TEXT("jab");
+}
+/** The world stops for a moment when a blow lands. */
+void ADHNick::Freeze(float L) { const UDHNet* Nt = UDHNet::Get(this); if (bRing || (Nt && Nt->bOn)) return; FreezeT = L; UGameplayStatics::SetGlobalTimeDilation(this, .06f); }
 void ADHNick::Punch(int32 W, bool bHeavy)
 {
-	UDHState* S = UDHState::Get(this); if (Moves.Blow || Way.Num() || !S) return; const FDHArm* A = W < 4 ? FDHArms::Get(S->Hand) : nullptr; if (A && A->bGun) return; Queued = 0.f; Charge = 0.f; if (W < 4) W = A ? 3 : bHeavy ? 2 : W;
+	UDHState* S = UDHState::Get(this); if (Moves.Blow || Way.Num() || !S) return; const FDHArm* A = W < 4 ? FDHArms::Get(S->Hand) : nullptr; if (A && A->bGun) return; Queued = 0.f; Charge = 0.f; Aimed = InFront(270., .72); bStrong = Opening > 0.f && W != 4; Opening = 0.f; if (W < 4) W = A ? 3 : bHeavy ? 2 : W;
 	if (W == 3)
 	{
 		const bool bBar = A->Id == TEXT("crowbar"); const FString F = bBar ? TEXT("bar") : A->Form; const bool bSecond = Chained > 0.f && Moves.Act == F && !(bBar && bHeavy); const float H = bBar ? bHeavy ? .13f : .27f : A->Hit * (bHeavy ? .55f : 1.f), L = bBar ? bHeavy ? .62f : .68f : A->Time * (bHeavy ? .9f : 1.f);
 		Chained = bBar ? 1.1f : A->Time + .5f; Moves.Swing(bSecond ? F + TEXT("2") : F, H, L, bHeavy); Stamina = FMath::Max(0.f, Stamina - (bHeavy ? .24f : A->Tire)); Kick(-.04f, .03f, .03f);
 	}
-	else if (bHeavy) { Moves.Swing(TEXT("heavy"), .13f, .62f, true); Moves.Blow = 2; Stamina = FMath::Max(0.f, Stamina - .24f); Kick(-.03f, .05f, .05f); }
-	else { if (W == 2) Kick(-.010f, .030f, .020f); Stamina = FMath::Max(0.f, Stamina - .05f); Moves.Hit(W, W == 4 ? 1.8f : 3.f); }
+	else if (W == 4) { Moves.Fist(TEXT("shove"), .17f, .62f); Moves.Blow = 4; }
+	else
+	{
+		const FString B = bHeavy ? FString(TEXT("heavy")) : Chained > 0.f ? NextBlow() : FString(TEXT("jab")); LastBlow = B; Chained = 1.1f; struct FT { float H, L; FVector K; }; static const TMap<FString, FT> T = { { TEXT("heavy"), { .13f, .62f, FVector(-.03, .05, .05) } }, { TEXT("kick"), { .24f, .64f, FVector(.035, 0, .01) } }, { TEXT("round"), { .27f, .70f, FVector(.01, .05, .05) } }, { TEXT("knee"), { .22f, .56f, FVector(.03, .02, .01) } }, { TEXT("over"), { .21f, .56f, FVector(-.045, .035, .03) } }, { TEXT("elbow"), { .17f, .50f, FVector(0, .05, .04) } }, { TEXT("cross"), { .17f, .46f, FVector(-.010, .030, .020) } }, { TEXT("hook"), { .17f, .46f, FVector(0, -.045, -.045) } }, { TEXT("upper"), { .17f, .46f, FVector(.035, .018, .020) } }, { TEXT("body"), { .17f, .46f, FVector(-.045, .022, .018) } }, { TEXT("jab"), { .17f, .46f, FVector(.012, .02, .012) } } };
+		const FT& Q = T[B]; Moves.Fist(B, Q.H, Q.L, bHeavy); Stamina = FMath::Max(0.f, Stamina - (bHeavy ? .24f : .05f)); Kick(Q.K.X, Q.K.Y, Q.K.Z);
+	}
+	if (ADHPerson* M = Aimed.Get()) M->Evade(Moves.Act);
 	if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("whoosh"), GetActorLocation(), .5f, W == 3 && A->bBig ? .8f : 1.f);
 }
 
@@ -41,8 +63,8 @@ void ADHNick::Swing()
 	L.Sort([](const TPair<double, ADHPerson*>& X, const TPair<double, ADHPerson*>& Y) { return X.Key < Y.Key; }); if (L.Num() && !bChain) L.SetNum(1);
 	if (L.Num())
 	{
-		const float Tired = Stamina > .25f ? 1.f : .65f, M = W == 4 ? 9.f : A ? FMath::FRandRange(15.f, 22.f) * Tired * A->Hurt * (1.f + .12f * S->Grade.FindRef(A->Id)) * (bHeavy ? A->Id == TEXT("sledge") ? 2.3f * .62f : 2.3f : 1.f) : FMath::FRandRange(15.f, 22.f) * Tired * (bHeavy ? 2.3f : 1.f); Shake = FMath::Max(Shake, bHeavy ? .52f : .26f); City->Sound(*FString::Printf(TEXT("punch_%d"), FMath::RandRange(0, 9)), L[0].Value->GetActorLocation(), 1.f); const FVector Hit = L[0].Value->GetActorLocation(); bool bLaw = false, bInnocent = false;
-		for (const auto& Q : L) { ADHPerson* P = Q.Value; bLaw |= P->bCop; bInnocent |= !P->bFoe && !P->bKeep; const FVector To = (P->GetActorLocation() - Me).GetSafeNormal2D(); P->Hurt(M, To); P->Take(A ? Moves.Act : FString(), To, bHeavy); if (W == 4) P->LaunchCharacter(F * 420. + FVector(0, 0, 90.), true, true); }
+		const float Tired = Stamina > .25f ? 1.f : .65f, M = W == 4 ? 9.f : A ? FMath::FRandRange(15.f, 22.f) * Tired * A->Hurt * (1.f + .12f * S->Grade.FindRef(A->Id)) * (bHeavy ? A->Id == TEXT("sledge") ? 2.3f * .62f : 2.3f : 1.f) : FMath::FRandRange(15.f, 22.f) * Tired * (bHeavy ? 2.3f : 1.f); const bool bBig = bHeavy || (bStrong && W != 4); Landed1++; Shake = FMath::Max(Shake, W == 4 ? .18f : bBig ? .52f : .26f); if (W != 4) Freeze(bBig ? .10f : .045f); City->Sound(*FString::Printf(TEXT("punch_%d"), FMath::RandRange(0, 9)), L[0].Value->GetActorLocation(), 1.f); const FVector Hit = L[0].Value->GetActorLocation(); bool bLaw = false, bInnocent = false;
+		for (const auto& Q : L) { ADHPerson* P = Q.Value; bLaw |= P->bCop; bInnocent |= !P->bFoe && !P->bKeep; const FVector To = (P->GetActorLocation() - Me).GetSafeNormal2D(); float M1 = M * (bStrong && W != 4 ? 2.f : 1.f); if (P->Dodges(Moves.Act, bBig || (A && A->Id == TEXT("sledge")), To, M1)) continue; if (W == 4 && FMath::FRand() < .22f) M1 = 999.f; P->Hurt(M1, To); P->Take(Moves.Act, To, bBig); }
 		if (A && A->Id != TEXT("crowbar")) Worked(Hit + FVector(0, 0, 40.)); if (bLaw) City->Crime(1.f, Me, TEXT("You hit an officer")); else if (bInnocent) City->Crime(.35f, Me, TEXT("They saw that")); return;
 	}
 	if (W == 4) return; const double Arm1 = A ? FMath::Min(2.2f, A->Far - .3f) * 100. : 145.;
@@ -74,7 +96,7 @@ void ADHNick::Shoot()
 {
 	UDHState* S = UDHState::Get(this); ADHCity* C = ADHCity::Get(this); const FDHArm* A = S ? FDHArms::Get(S->Hand) : nullptr; if (!A || !A->bGun || !C || Shot > 0.f || Moves.Blow || (Loading > 0.f && !A->bEach)) return; Loading = 0.f; const FString Id = A->Id;
 	if (S->Loaded(Id) <= 0) { Shot = .3f; C->Sound(TEXT("gun_dry"), GetActorLocation(), .6f); Reload(); return; }
-	S->In.Add(Id, S->Loaded(Id) - 1); S->Shots.FindOrAdd(Id)--; Shot = A->Gap; const FVector From = Moves.Eye.GetLocation(); FVector D = View.GetRotation().GetForwardVector(); FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShot), false, this); FCollisionObjectQueryParams O; O.AddObjectTypesToQuery(ECC_WorldStatic); O.AddObjectTypesToQuery(ECC_PhysicsBody); FHitResult H;
+	S->In.Add(Id, S->Loaded(Id) - 1); if (UDHPaper* Pp = UDHPaper::Get(this)) { Pp->Shots++; Pp->Snap(TEXT("shot")); } S->Shots.FindOrAdd(Id)--; Shot = A->Gap; const FVector From = Moves.Eye.GetLocation(); FVector D = View.GetRotation().GetForwardVector(); FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShot), false, this); FCollisionObjectQueryParams O; O.AddObjectTypesToQuery(ECC_WorldStatic); O.AddObjectTypesToQuery(ECC_PhysicsBody); FHitResult H;
 	if (Outside()) { const FVector V = View.GetLocation(), End = V + D * 6000.; FCollisionObjectQueryParams O2 = O; O2.AddObjectTypesToQuery(ECC_Pawn); D = ((GetWorld()->LineTraceSingleByObjectType(H, V + D * FMath::Max(0., (From - V) | D), End, O2, Q) ? FVector(H.ImpactPoint) : End) - From).GetSafeNormal(); }
 	const float Jump1 = A->Kick * (1.f - .3f * S->Grade.FindRef(Id)); Kicked = Jump1 * 3.f; Kick(Jump1 * 1.4f, FMath::FRandRange(-.02f, .02f), FMath::FRandRange(-.02f, .02f)); Shake = FMath::Max(Shake, .25f);
 	const FVector Mz = Tool->GetComponentTransform().TransformPosition(Id == TEXT("revolver") ? FVector(0, -24, 5) : FVector(0, -63, 6.8)); C->Sound(*(TEXT("shot_") + Id), Mz, 1.f, FMath::FRandRange(.96f, 1.04f)); if (Id != TEXT("revolver")) C->Sound(TEXT("gun_pump"), GetActorLocation(), .4f); Blink->SetWorldLocation(Mz + D * 10.); Flash = 1.f;
@@ -104,11 +126,12 @@ void ADHNick::Armed(float Dt, bool bKeys, bool bHitL, bool bHeld)
 		if (PC->WasInputKeyJustPressed(EKeys::X)) KeyFor = .001f; else if (KeyFor > 0.f) { KeyFor += Real; if (PC->IsInputKeyDown(EKeys::X)) { if (KeyFor > .22f) { Open(true); if (Point.Size() >= .4) { const FString To = All[(int32(FMath::RoundToInt((FMath::Atan2(Point.Y, Point.X) + PI * .5) / (2. * PI / All.Num()))) + All.Num()) % All.Num()]; if (To != PickArm) { PickArm = To; C->Sound(TEXT("ui"), GetActorLocation(), .12f, 1.6f); } } } } else { if (bRing) { const FString To = PickArm; Open(false); S->Hand = To; } else S->Hand = !S->Hand.IsEmpty() ? FString() : LastHand == TEXT("crowbar") || S->Carry.Contains(LastHand) ? LastHand : FString(TEXT("crowbar")); KeyFor = 0.f; } }
 		if (PC->WasInputKeyJustPressed(EKeys::R)) Reload();
 	}
+	if (FreezeT > 0.f) { FreezeT -= Real; if (FreezeT <= 0.f && !bRing) UGameplayStatics::SetGlobalTimeDilation(this, 1.f); } BlockAge = bBlock ? BlockAge + Dt : 0.f; Opening = FMath::Max(0.f, Opening - Dt); if (ADHPerson* M = Aimed.Get(); M && Moves.Blow && Moves.Tm < Moves.HitAt && M->Mood != ADHPerson::Down) { /* the feet carry a blow to the one it is meant for */ const FDHArm* Am = Moves.Blow == 3 ? FDHArms::Get(S->Hand) : nullptr; const FVector To = (M->GetActorLocation() - GetActorLocation()) * FVector(1, 1, 0); const double Fr = To.Size() * .01 - (Am ? Am->Far - .8 : Moves.Act == TEXT("kick") || Moves.Act == TEXT("round") ? 1.25 : Moves.Act == TEXT("knee") || Moves.Act == TEXT("elbow") ? .80 : 1.05); if (Fr > 0. && GetCharacterMovement()->IsMovingOnGround()) GetCharacterMovement()->Velocity = To.GetSafeNormal() * FMath::Clamp(Fr / FMath::Max(.05, double(Moves.HitAt - Moves.Tm)), 0., 6.) * 100.; }
 	A = FDHArms::Get(S->Hand); const bool bGun1 = A && A->bGun; if (bRing) { bHitL = bHeld = false; bBlock = bAiming = false; Moves.bGuard = false; }
 	if (bGun1) { Moves.Fight = FMath::Max(Moves.Fight, .4f); if (bFree1 && bHitL) Shoot(); Charge = HeldFor = 0.f; }
 	else if (bFree1)
 	{
-		if (Moves.Blow && Moves.Tm > .06f && bHitL) Queued = .45f; if (Moves.Blow && Moves.Blow != 4 && Queued > 0.f && Moves.Tm > Moves.HitAt && Moves.Tm > Moves.Long * .68f) Moves.Blow = 0; if (bBlock) Queued = 0.f; HeldFor = bHeld && !bBlock ? HeldFor + Dt : 0.f;
+		if (Moves.Blow && Moves.Tm > .06f && bHitL) Queued = .45f; if (Moves.Blow && Moves.Blow != 4 && !(Moves.bHeavy) && Queued > 0.f && Moves.Tm > Moves.HitAt && Moves.Tm > Moves.Long * .68f) Moves.Blow = 0; if (bBlock) Queued = 0.f; HeldFor = bHeld && !bBlock ? HeldFor + Dt : 0.f;
 		if (!Moves.Blow) { if (Charge > 0.f && (HeldFor == 0.f || Stamina < .05f)) Punch(1, Charge > .35f); else if ((bHitL || Queued > 0.f) && !bBlock) Punch(1 + (Fist++ & 1)); else if (HeldFor > .5f) { Charge = FMath::Min(1.f, Charge + Dt / .55f); Moves.Fight = FMath::Max(Moves.Fight, 2.f); } }
 	}
 	else Charge = HeldFor = 0.f;
@@ -126,7 +149,7 @@ void ADHNick::Carried(float Dt)
 	if (Id != InHand || M->GetSkeletalMeshAsset() != HandOf)
 	{
 		InHand = Id; HandOf = M->GetSkeletalMeshAsset(); Tool->SetStaticMesh(Id.IsEmpty() || bChain ? nullptr : ArmMesh(Id)); Rope.Reset(); Links->ClearInstances(); if (bChain) { Links->SetStaticMesh(ArmMesh(TEXT("link"))); for (int32 I = 0; I < 16; I++) Links->AddInstance(FTransform::Identity, true); }
-		if (HandOf) { const FReferenceSkeleton& K = HandOf->GetRefSkeleton(); auto L = [&](const TCHAR* N) { const int32 I = K.FindBoneIndex(FName(N)); return I == INDEX_NONE ? FVector(1, 0, 0) : K.GetRefBonePose()[I].GetTranslation(); }; const FVector F = L(TEXT("Bip01-R-Finger2")).GetSafeNormal(); FVector U = L(TEXT("Bip01-R-Finger1")) - L(TEXT("Bip01-R-Finger4")); U = (U - F * (U | F)).GetSafeNormal(); const FVector P = F ^ U; const double Sc = FMath::Max(.01, M->GetSocketTransform(TEXT("Bip01-R-Hand")).GetScale3D().X); Tool->SetRelativeLocationAndRotation((F * 8.5 + P * 3.2) / Sc, FRotationMatrix::MakeFromYZ(-F, U).ToQuat()); }
+		Place(M, Tool);
 	}
 	if (!bChain) return; const FTransform X = Tool->GetComponentTransform(); const FVector Root = X.GetLocation(), Up = X.GetUnitAxis(EAxis::Z); constexpr int32 N = 17; constexpr double St = 5.2; if (Rope.Num() != N || FVector::Dist(Rope[0], Root) > 200.) { Rope.SetNum(N); RopeWas.SetNum(N); for (int32 I = 0; I < N; I++) RopeWas[I] = Rope[I] = Root - FVector(0, 0, St * I); }
 	const double T = FMath::Clamp(double(Dt), .004, .033); for (int32 I = 1; I < N; I++) { const FVector V = (Rope[I] - RopeWas[I]) * .985; RopeWas[I] = Rope[I]; Rope[I] += V - FVector(0, 0, 980. * T * T); }

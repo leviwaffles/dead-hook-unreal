@@ -14,7 +14,7 @@ struct FDHSheet { struct FRow { FString Left, Right, Under; bool bOn = true; TFu
 UCLASS()
 class ADHStory : public AActor
 {
-	GENERATED_BODY()
+	GENERATED_BODY() friend class UDHGrab;
 	friend class ADHBank; friend class ADHKeep; friend class UDHNet;
 public:
 	FDHSheet Sheet; void Ask(const FDHSheet& Q); bool bHouse = false; float AskIn = 0.f; FString JobAsk;

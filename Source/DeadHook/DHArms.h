@@ -1,8 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 
-/** How somebody stands and holds a thing, as sixteen numbers: left hand, right hand, the way the thing points (right, up, ahead), hip, chest, drop, fwd, side, lean, tilt. */
-struct FDHStance { float V[16] = {}; FVector At(int32 I) const { return FVector(V[I], V[I + 1], V[I + 2]); } };
+/** How somebody stands and holds a thing, as twenty-two numbers: left hand, right hand, the way the thing points (right, up, ahead), hip, chest, drop, fwd, side, lean, tilt, the kicking foot, how far it kicks, how far ahead the feet stand. */
+struct FDHStance { float V[22] = {}; FVector At(int32 I) const { return FVector(V[I], V[I + 1], V[I + 2]); } };
 struct FDHKey { float At = 0.f; uint32 Has = 0; FDHStance S; };
 /** One of the sixteen things Nick fights with. */
 struct FDHArm
@@ -16,5 +16,5 @@ struct FDHArms
 	static const TArray<FString>& All(); static const FDHArm* Get(const FString& Id); static bool Gun(const FString& Id) { const FDHArm* A = Get(Id); return A && A->bGun; }
 	static const TArray<FDHKey>* Moves(const FString& Act); /** 0 ready, 1 guard, 2 carried. */ static bool Hold(const FString& Form, int32 I, FVector& R, FVector& S); static bool Seen(const FString& Form, FVector& R, FVector& S);
 	/** Twist, pitch, how hard it throws, seconds until they are themselves again. */ static const FVector4f* Takes(const FString& Act); static const FVector* Falls(const FString& Act);
-	/** The counters and the wall they hang on. */ static void Sell(const UObject* On, const FString& Title, const TArray<FString>& Ids); static void Rack(const UObject* On); static void Bench(const UObject* On);
+	/** Puts it into the right hand of somebody. */ static void Put(class USkeletalMeshComponent* M, class UStaticMeshComponent* Tool, const FString& Id); /** The counters and the wall they hang on. */ static void Sell(const UObject* On, const FString& Title, const TArray<FString>& Ids); static void Rack(const UObject* On); static void Bench(const UObject* On);
 };

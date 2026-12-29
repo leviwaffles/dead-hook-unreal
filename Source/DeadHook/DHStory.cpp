@@ -1,4 +1,5 @@
 #include "DHStory.h"
+#include "DHPaper.h"
 #include "DHNet.h"
 #include "DHBank.h"
 #include "DHKeep.h"
@@ -144,7 +145,7 @@ void ADHStory::Quit(const FString& Why) { if (Steps.Num()) if (UDHNet* Nt = UDHN
 /** After the last step. */
 void ADHStory::Finish()
 {
-	UDHState* Q = UDHState::Get(this); if (Night <= 0) { const FString W = JobName; if (ADHKeep* Kp = ADHKeep::Get(this)) { bool bLie = false; const float B = Kp->Boost(W, bLie); if (B != 1.f) { Reward = FMath::RoundToInt(Reward * B / 10.f) * 10; Tell(bLie ? TEXT("The tip was a lie. That cost you") : TEXT("The tip was good. That paid better")); } } if (Reward) Paid(Reward, W); if (bAuto) FPlatformMisc::RequestExit(false); if (Q) Q->Stir(W); Reward = 0; UE_LOG(LogTemp, Display, TEXT("STORY job %s done"), *W); Quit(TEXT("")); return; }
+	UDHState* Q = UDHState::Get(this); if (Night <= 0) { const FString W = JobName; if (ADHKeep* Kp = ADHKeep::Get(this)) { bool bLie = false; const float B = Kp->Boost(W, bLie); if (B != 1.f) { Reward = FMath::RoundToInt(Reward * B / 10.f) * 10; Tell(bLie ? TEXT("The tip was a lie. That cost you") : TEXT("The tip was good. That paid better")); } } if (UDHPaper* Pp = UDHPaper::Get(this)) Pp->Note(TEXT("crime:") + W); if (Reward) Paid(Reward, W); if (bAuto) FPlatformMisc::RequestExit(false); if (Q) Q->Stir(W); Reward = 0; UE_LOG(LogTemp, Display, TEXT("STORY job %s done"), *W); Quit(TEXT("")); return; }
 	const FDHJson L = Obj(Book, TEXT("list")); OverText = Str(L, TEXT("over")); Reward = 0; if (Q && Night >= Q->Reached) { Reward = Num(L, TEXT("pay")); Q->Reached = Night + 1; Q->Earn(Reward); } if (Q) { Q->Checkpoint = 0; Q->Keep(); } UE_LOG(LogTemp, Display, TEXT("STORY night %d done, pay %d"), Night, Reward); Phase = Over; PhaseFor = 0.f; S = nullptr; Steps.Reset(); bMarker = false;
 }
 bool ADHStory::Arrived(ADHCar* C, const FVector& At, float R) const { if (!C) return false; const FVector P = C->GetActorLocation() * .01, Q = At * .01; if (FMath::Abs(Q.X) < 1. && FMath::Abs(Q.Y - 2.) < 1.) return FMath::Abs(P.X) < 4. && FMath::Abs(P.Y - 2.) < 5.; return FVector::Dist2D(P, Q) < R; }

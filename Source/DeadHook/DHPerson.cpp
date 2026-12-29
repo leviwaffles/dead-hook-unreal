@@ -1,4 +1,7 @@
 #include "DHPerson.h"
+#include "DHGrab.h"
+#include "DHArms.h"
+#include "Components/StaticMeshComponent.h"
 #include "DHStory.h"
 #include "DHArms.h"
 #include "DHNet.h"
@@ -55,14 +58,38 @@ FVector ADHPerson::Lying() const { return Mood == Down ? GetMesh()->GetComponent
 void ADHPerson::Voice(const TCHAR* What) { if (ADHCity* C = ADHCity::Get(this)) { const int32 T = bWoman ? 4 + Throat % 3 : Throat; if (!FCString::Strcmp(What, TEXT("hurt"))) C->Sound(*FString::Printf(TEXT("hurt_%d_%d"), T, FMath::RandRange(0, 4)), GetActorLocation(), .8f); else if (!FCString::Strcmp(What, TEXT("effort"))) C->Sound(*FString::Printf(TEXT("effort_%d_%d"), Throat, FMath::RandRange(0, 1)), GetActorLocation(), .6f); else if (!FCString::Strcmp(What, TEXT("fear"))) C->Sound(*FString::Printf(TEXT("fear_%s_%d"), bWoman ? TEXT("w") : TEXT("m"), FMath::RandRange(0, 5)), GetActorLocation(), .8f); else C->Sound(*FString::Printf(TEXT("fall_%d_%d"), T, FMath::RandRange(0, 1)), GetActorLocation(), .8f); } }
 bool ADHPerson::Hurt(float Much, const FVector& Way, bool bDeadly)
 {
-	if (bPlayerBody) { if (UDHNet* Nt = UDHNet::Get(this)) Nt->Ouch(this, Much * .5f, Way); return false; } if (Mood == Down || Mood == Held || Mood == Stowed) return false; if (bPuppet) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Claim(this); Hp -= Much; Moves.Hurt = 1.f; Moves.HurtSide = FMath::RandBool() ? 1.f : -1.f; Voice(TEXT("hurt")); GetCharacterMovement()->Velocity += Way * 160.; Pause = FMath::Max(Pause, .35f);
+	if (bPlayerBody) { if (UDHNet* Nt = UDHNet::Get(this)) Nt->Ouch(this, Much * .5f, Way); return false; } if (Mood == Down || Mood == Held || Mood == Stowed || Mood == Grabbed) return false; if (bPuppet) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Claim(this); Hp -= Much; Moves.Hurt = 1.f; Moves.HurtSide = FMath::RandBool() ? 1.f : -1.f; Voice(TEXT("hurt")); GetCharacterMovement()->Velocity += Way * 160.; Pause = FMath::Max(Pause, .35f);
 	if (Hp <= 0.f) { Voice(TEXT("fall")); KnockDown(Way * 260. + FVector(0, 0, 130.), bDeadly); return true; } if (Mood == EMood::Ride) return false;
 	if (bCop || bFoe || (!bKeep && Throat == 0 && !bWoman)) { ADHNick* N = ADHCity::Get(this) ? ADHCity::Get(this)->Nick() : nullptr; if (!bCop && N) Attack(N); } else if (!bKeep) { Mood = Flee; Danger = GetActorLocation() - Way * 300.; Fear = 14.f; Voice(TEXT("fear")); } return false;
 }
+void ADHPerson::Evade(const FString& What)
+{
+	if (bPuppet || Mood != Fight || Pause > 1.1f || Moves.Blow || Cover > 0.f || Moves.Slip > 0.f || bTied) return; const float P = What == TEXT("jab") ? .28f : What == TEXT("heavy") ? .30f : What == TEXT("over") || What == TEXT("round") ? .16f : .09f; if (FMath::FRand() < P * (Might > 1.f ? 1.4f : 1.f)) { Moves.Duck(FMath::RandBool() ? 1.f : -1.f); Pause = FMath::Min(Pause, .38f); }
+}
+void ADHPerson::Give(const FString& Id)
+{
+	if (Id.IsEmpty() && !Tool) return; if (!Tool) { Tool = NewObject<UStaticMeshComponent>(this); Tool->SetupAttachment(GetMesh(), TEXT("Bip01-R-Hand")); Tool->SetCollisionEnabled(ECollisionEnabled::NoCollision); Tool->RegisterComponent(); } FDHArms::Put(GetMesh(), Tool, Id); Moves.Arm = Id;
+}
+/** Somebody with a gun stands still, takes aim where everybody can see it, and misses the first two. False when it is no use here. */
+bool ADHPerson::Gunplay(ADHNick* N, float Dt)
+{
+	ADHCity* City = ADHCity::Get(this); const FVector P = GetActorLocation(), T = N->Where(); const double Gap = FVector::Dist(P, T) * .01; FHitResult H; const bool bWall = GetWorld()->LineTraceSingleByObjectType(H, P + FVector(0, 0, 55.), T + FVector(0, 0, 20.), FCollisionObjectQueryParams(ECC_WorldStatic));
+	if (Gap < 2.3 || Gap > 30. || Pause > .1f || bWall || City->Fade > 0.f) { GunT = -1.f; Moves.bAim = false; return false; } if (GunT <= -1.f) { GunT = 0.f; if (ADHStory* Y = ADHStory::Get(this)) Y->Say(bCop ? TEXT("OFFICER") : TEXT("STRANGER"), bCop ? TEXT("Drop it! Hands!") : TEXT("Hold still!")); }
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0., (T - P).Rotation().Yaw, 0.), Dt, 8.f)); GunT += Dt; if (const UDHGrab* G = UDHGrab::Get(this)) if (G->Shields(P)) GunT = FMath::Min(GunT, .9f); Moves.bAim = GunT > .1f; Moves.Up = 0.f; Moves.Fight = FMath::Max(Moves.Fight, .5f); if (GunT < 1.5f) return true;
+	GunT = GunN % 5 != 4 ? FMath::FRandRange(-.6f, .4f) : -.95f; GunN++; const bool bLucky = GunN > 2 && FMath::FRand() < FMath::Clamp(.55 - Gap * .013 - N->GetVelocity().Size2D() * .0007, .06, .5); City->Sound(TEXT("shot_revolver"), P, 1.f, FMath::FRandRange(.96f, 1.04f)); Moves.Kicked = 1.f; const FVector W = (T - P).GetSafeNormal();
+	if (bLucky) { N->Moving().Reel(N->GetMesh(), W, .7f, TEXT("shot")); N->GetCharacterMovement()->Velocity += W * 220.; N->Shake = FMath::Max(N->Shake, .7f); N->Hurt(FMath::FRandRange(13.f, 19.f), W); } else { const FVector S(-W.Y, W.X, 0.); const FVector E = P + (W + S * (FMath::RandBool() ? .09 : -.09)) * 4500.; if (GetWorld()->LineTraceSingleByObjectType(H, P + FVector(0, 0, 50.), E, FCollisionObjectQueryParams(ECC_WorldStatic))) City->Sound(*FString::Printf(TEXT("block_%d"), FMath::RandRange(0, 2)), H.ImpactPoint, .5f, 1.7f); } return true;
+}
+void ADHPerson::Stagger(float Long, const FVector& Way) { if (Mood == Down || Mood == EMood::Ride) return; Moves.Blow = 0; Cover = 0.f; String = 0; Pause = Long + .7f; Moves.Reel(GetMesh(), Way, .8f, TEXT("hook")); GetCharacterMovement()->Velocity = Way * 160.; }
+bool ADHPerson::Dodges(const FString& Kind, bool bHeavy, const FVector& Way, float& Much)
+{
+	ADHCity* City = ADHCity::Get(this); if (Mood == Down) return false; if (Moves.Slip > .06f && Kind != TEXT("shove")) { if (City) City->Sound(TEXT("whoosh"), GetActorLocation(), .6f, 1.3f); return true; }
+	if (Cover > 0.f && !bHeavy && Kind != TEXT("shove") && Hp > Much * .25f) { Hp -= Much * .25f; if (City) City->Sound(*FString::Printf(TEXT("block_%d"), FMath::RandRange(0, 2)), GetActorLocation(), .9f); GetCharacterMovement()->Velocity = Way * 100.; Moves.Reel(GetMesh(), Way, .1f, TEXT("shove")); Pause = FMath::Min(Pause, .25f); return true; }
+	TakenN = Pause > .1f || TakenN == 0 ? TakenN + 1 : 1; if (TakenN >= 2 && Kind != TEXT("shove") && Mood == Fight && FMath::FRand() < .55f) { Cover = 1.7f; TakenN = 0; } Moves.Blow = 0; String = 0; return false;
+}
 void ADHPerson::Take(const FString& Blow, const FVector& Way, bool bHeavy)
 {
-	if (bPlayerBody || Blow.IsEmpty()) return; if (Mood == Down) { FVector V = Blow == TEXT("bar2") ? FVector(55, 80, 25) : Blow == TEXT("bar") ? FVector(70, -85, 25) : FVector(90, 0, 25); if (const FVector* F = FDHArms::Falls(Blow)) V = *F; const FVector Across = FVector(0, 0, 1) ^ Way; /* down the way he was hit */ GetMesh()->AddImpulseToAllBodiesBelow(Way * V.X * 1.2 + Across * V.Y * 1.2 + FVector(0, 0, V.Z * 1.2), TEXT("Bip01-Spine1"), true, true); return; }
-	const FVector4f* T = FDHArms::Takes(Blow); const float Push = (T ? T->Z * (bHeavy ? 1.3f : 1.f) : bHeavy ? 4.6f : 2.6f) * 100.f, Stun = FMath::Max(bHeavy ? 1.05f : .34f, T ? T->W : 0.f); if (Mood != EMood::Ride) GetCharacterMovement()->Velocity = Way * Push; Pause = FMath::Max(Pause, Stun); if (T) Moves.HurtSide = T->X > 0.f ? 1.f : -1.f; Moves.Hurt = 1.f;
+	if (bPlayerBody || Blow.IsEmpty()) return; if (Mood == Down) { FVector V = Blow == TEXT("bar2") ? FVector(55, 80, 25) : Blow == TEXT("bar") ? FVector(70, -85, 25) : FVector(90, 0, 25); if (Blow == TEXT("upper")) V = FVector(60, 0, 90); else if (Blow == TEXT("hook")) V = FVector(55, 80, 25); else if (Blow == TEXT("round") || Blow == TEXT("elbow") || Blow == TEXT("heavy")) V = FVector(70, -85, 25); else if (Blow == TEXT("kick")) V = FVector(170, 0, 40); else if (Blow == TEXT("shove")) V = FVector(60, 0, 25); if (const FVector* F = FDHArms::Falls(Blow)) V = *F; const FVector Across = FVector(0, 0, 1) ^ Way; /* down the way he was hit */ GetMesh()->AddImpulseToAllBodiesBelow(Way * V.X * 1.2 + Across * V.Y * 1.2 + FVector(0, 0, V.Z * 1.2), TEXT("Bip01-Spine1"), true, true); return; }
+	const FVector4f* T = FDHArms::Takes(Blow); const float Push = (T ? T->Z * (bHeavy ? 1.3f : 1.f) : Blow == TEXT("shove") ? 5.2f : bHeavy ? 4.6f : Blow == TEXT("kick") ? 4.f : 2.6f) * 100.f, Stun = FMath::Max(Blow == TEXT("shove") ? .85f : bHeavy ? 1.05f : .34f, T ? T->W : 0.f); if (Mood != EMood::Ride) GetCharacterMovement()->Velocity = Way * Push; Pause = FMath::Max(Pause, Stun); Moves.Hurt = 0.f; Moves.Reel(GetMesh(), Way, Blow != TEXT("shove") && bHeavy ? 1.f : .6f, Blow);
 }
 void ADHPerson::Pick(USceneComponent* By)
 {
@@ -87,7 +114,18 @@ void ADHPerson::Brawl(float Dt)
 {
 	AActor* A = Foe.Get(); ADHNick* N = Cast<ADHNick>(A); ADHPerson* O = Cast<ADHPerson>(A); if (!A || (O && (O->Mood == Down || O->Mood == Held || O->Mood == Stowed)) || (N && N->Hp <= 0.f)) { Mood = Wait; Foe = nullptr; Moves.bGuard = false; if (!bKeep) { Mood = Walk; ADHCity::Get(this)->Nearest(this); } return; }
 	const FVector P = GetActorLocation(), T = N ? N->Where() : A->GetActorLocation(); const double D = FVector::Dist2D(P, T); Moves.bGuard = D < 450.; Pause -= Dt; if (N && N->Car) { if (D > 1200. && !bKeep) { Mood = Walk; ADHCity::Get(this)->Nearest(this); } else if (D > 260. && FMath::Abs(N->Car->Speed) < 6.f) Stroll(T, 4.4f, Dt); return; }
-	SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0., (T - P).Rotation().Yaw, 0.), Dt, 8.f)); if (D > 135.) { Stroll(T, D > 450. ? 4.6f : 2.2f, Dt); return; } if (Pause <= 0.f && Moves.Blow == 0) { Moves.Hit(bArmed ? 3 : FMath::RandRange(1, 2), bArmed ? 1.7f : 2.2f); Pause = FMath::FRandRange(.7f, 1.7f); Voice(TEXT("effort")); }
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0., (T - P).Rotation().Yaw, 0.), Dt, 8.f)); Cover = FMath::Max(0.f, Cover - Dt); BackOff = FMath::Max(0.f, BackOff - Dt); Moves.bGuard = Cover > 0.f; if (D < 450.) Moves.Fight = FMath::Max(Moves.Fight, .4f); const FVector Ahd = (T - P).GetSafeNormal2D();
+	if (bArmed && !Tool) Give(TEXT("crowbar")); if (ADHNick* Nk = Cast<ADHNick>(Foe.Get())) { if (bGun && Gunplay(Nk, Dt)) return; Moves.bAim = false; const UDHGrab* Gb = UDHGrab::Get(this); if (Gb && D < 600. && Gb->Shields(P)) { if (D < 360.) { GetCharacterMovement()->MaxWalkSpeed = 160.f; AddMovementInput(-Ahd); } return; } }
+	auto Step = [&](const FVector& Go, float Pc) { GetCharacterMovement()->MaxWalkSpeed = Pc * 100.f; if (!Go.IsNearlyZero()) AddMovementInput(Go.GetSafeNormal2D(), FMath::Min(1., Go.Size2D())); };
+	if (Pause > .5f && Moves.Blow == 0 && D < 200.) return; if (D > (BackOff > 0.f ? 230. : 135.)) { Stroll(T, D > 450. ? 4.6f : D > 240. ? 3.4f : 1.7f, Dt); if (D > 160.) return; }
+	else { const FVector Sd = FVector(-Ahd.Y, Ahd.X, 0.) * FMath::Sign(FMath::Sin(double(GetUniqueID() % 97) + GetWorld()->GetTimeSeconds() * .6)); if (Moves.Blow) { if (D > 100. && Moves.Tm < Moves.HitAt) Step(Ahd, 2.2f); } else if (BackOff > 0.f) Step(Sd * .5 - Ahd, 1.9f); else Step(Sd * .75 - Ahd * (D < 100. ? 1. : 0.), 1.15f); }
+	if (bWasBlow && Moves.Blow == 0) { String--; Pause = String > 0 ? .02f : FMath::FRandRange(.55f, 1.3f); if (String <= 0 && FMath::FRand() < .6f) BackOff = FMath::FRandRange(.35f, .7f); } bWasBlow = Moves.Blow != 0;
+	if (Pause <= 0.f && Moves.Blow == 0 && D < 160.)
+	{
+		auto Any = [](std::initializer_list<const TCHAR*> L) { return FString(*(L.begin() + FMath::RandRange(0, int32(L.size()) - 1))); }; Cover = 0.f; const FString Old = Moves.Act; FString B; if (bArmed) { if (String <= 0) String = FMath::RandRange(1, 2); const FDHArm* Am = FDHArms::Get(Moves.Arm); const FString Fm = !Am || Am->Id == TEXT("crowbar") ? FString(TEXT("bar")) : Am->Form; Moves.Swing(Old == Fm ? Fm + TEXT("2") : Fm, .46f, .92f, false); }
+		else { if (String <= 0) { static const int32 N0[] = { 1, 1, 2, 2, 3 }; String = N0[FMath::RandRange(0, 4)]; B = Any({ TEXT("jab"), TEXT("jab"), TEXT("jab"), TEXT("cross"), TEXT("hook"), TEXT("body"), TEXT("over"), TEXT("kick"), TEXT("round") }); } else B = Old == TEXT("jab") ? Any({ TEXT("cross"), TEXT("cross"), TEXT("kick") }) : Old == TEXT("cross") || Old == TEXT("body") || Old == TEXT("over") ? FString(TEXT("hook")) : Old == TEXT("hook") ? Any({ TEXT("upper"), TEXT("body"), TEXT("elbow"), TEXT("knee") }) : Old == TEXT("kick") ? Any({ TEXT("cross"), TEXT("over") }) : FString(TEXT("jab")); const float Lg = FDHMoves::Leg(B) ? .92f : .78f; Moves.Fist(B, Lg * .5f, Lg); }
+		bWasBlow = true; if (FMath::FRand() < .5f) Voice(TEXT("effort"));
+	}
 }
 
 void ADHPerson::Choose()
@@ -105,11 +143,12 @@ void ADHPerson::Tick(float Dt)
 		DownFor += Dt; if (bShaken && !bDeadNow && !bPuppet && !bTied && DownFor > 3.6f && GetMesh()->GetPhysicsLinearVelocity().Size() < 60.) { bShaken = false; FVector At = Lying(); FHitResult H; if (GetWorld()->LineTraceSingleByObjectType(H, At + FVector(0, 0, 60.), At - FVector(0, 0, 200.), FCollisionObjectQueryParams(ECC_WorldStatic))) At = H.ImpactPoint; WakeUp(At); if (bCop) Mood = Chase; else if (!bKeep) { City->Nearest(this); Mood = Walk; ADHNick* N = City->Nick(); if (N && Throat == 0 && !bWoman && FVector::Dist(N->Where(), At) < 1800.) Attack(N); else Scare(N ? N->Where() : At, 9.f); } } return;
 	}
 	if (Mood == Stowed) { if (LiesIn && LiesIn->IsBike()) Moves.Step(GetMesh(), Dt, 0.f, true); return; } if (Mood == Held) { Moves.Step(GetMesh(), Dt, 0.f, true); return; }
+	if (Mood == Grabbed) { Moves.Step(GetMesh(), Dt, Remote, false); return; }
 	if (Moves.Step(GetMesh(), Dt, Mood == EMood::Ride ? 0.f : Remote > 0.f ? Remote : float(GetVelocity().Size2D()) * .01f, Mood == EMood::Ride || bSitting) && Mood == Fight && Foe.IsValid())
 	{
-		const FVector W = (Foe->GetActorLocation() - GetActorLocation()); if (W.Size2D() < 165.) { City->Sound(*FString::Printf(TEXT("punch_%d"), FMath::RandRange(0, 9)), Foe->GetActorLocation(), .9f); const float M = (bArmed ? 17.f : 8.f) * Might; if (ADHNick* N = Cast<ADHNick>(Foe.Get())) N->Hurt(M, W.GetSafeNormal2D()); else if (ADHPerson* O = Cast<ADHPerson>(Foe.Get())) O->Hurt(M * 1.6f, W.GetSafeNormal2D()); } else City->Sound(TEXT("whoosh"), GetActorLocation(), .4f);
+		const FVector W = (Foe->GetActorLocation() - GetActorLocation()); if (W.Size2D() < 175.) { City->Sound(*FString::Printf(TEXT("punch_%d"), FMath::RandRange(0, 9)), Foe->GetActorLocation(), .9f); const float M = FMath::FRandRange(8.f, 12.f) * (bArmed ? 1.6f : .85f) * Might; if (ADHNick* N = Cast<ADHNick>(Foe.Get())) N->Hurt(M, W.GetSafeNormal2D(), this); else if (ADHPerson* O = Cast<ADHPerson>(Foe.Get())) { const FVector Wy = W.GetSafeNormal2D(); float M1 = M * 1.6f; const FString Kd = Moves.Act.IsEmpty() ? FString(TEXT("bar")) : Moves.Act; if (!O->Dodges(Kd, false, Wy, M1)) { O->Hurt(M1, Wy); O->Take(Kd, Wy, false); } } } else City->Sound(TEXT("whoosh"), GetActorLocation(), .4f);
 	}
-	if (Mood == EMood::Ride) return;
+	if (Mood == EMood::Ride || Mood == Grabbed) return;
 	const FVector P = GetActorLocation(); UCharacterMovementComponent* M = GetCharacterMovement();
 	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) // is a car about to hit, or hitting?
 	{
@@ -138,7 +177,7 @@ void ADHPerson::Tick(float Dt)
 /** Runs to Nick while he is wanted, else walks back to the car. */
 void ADHPerson::Cop(float Dt)
 {
-	ADHCity* City = ADHCity::Get(this); ADHNick* N = City->Nick(); if (!N) return; const FVector P = GetActorLocation(); FVector G; float Speed = 5.6f; bool bBack = true;
+	ADHCity* City = ADHCity::Get(this); ADHNick* N = City->Nick(); if (!N) return; if (UDHGrab* Gb = UDHGrab::Get(this)) if (Gb->Holds(this, Dt)) return; Moves.Fix = 0.f; const ADHStory* Yy = ADHStory::Get(this); Pause = FMath::Max(0.f, Pause - Dt); if (Yy && Yy->Night <= 0 && !N->Car) { if (City->Wanted >= 3 && !bGun && City->bSeen && FVector::Dist(GetActorLocation(), N->Where()) > 400.) { bGun = true; Give(TEXT("revolver")); } /* three badges, and they stop asking */ if (bGun && City->Wanted >= 3 && Gunplay(N, Dt)) return; } Moves.bAim = false; const FVector P = GetActorLocation(); FVector G; float Speed = 5.6f; bool bBack = true;
 	if (City->Wanted > 0) { const FVector T = City->bSeen ? N->Where() : City->LastSeen; const double D = FVector::Dist2D(P, T); G = T; bBack = City->bSeen && (N->Car && FMath::Abs(N->Car->Speed) > 4.f || D > 3200.) && IsValid(Car); if (!bBack && D < (N->Car ? N->Car->Size.Y * 100. + 110. : 150.)) { Speed = 0.f; if (City->bSeen && (!N->Car || FMath::Abs(N->Car->Speed) < 1.5f)) City->Grabbing(Dt); } }
 	if (bBack) { if (!IsValid(Car) || Car->bHitched || Car->bPlayer || Car->Sitter) { Car = nullptr; if (City->Wanted == 0) return; G = City->LastSeen; } else { G = Car->OnGround(FVector(-Car->Size.Y - .5, 0., Car->DriverAt.Z)); if (FVector::Dist2D(P, G) < 110.) { Sit(Car); City->Mount(Car); return; } if (City->Wanted == 0) Speed = 1.7f; } }
 	FVector Go = (G - P).GetSafeNormal2D(); if (Speed > 0.f && !Go.IsZero())

@@ -1,4 +1,5 @@
 #include "DHCar.h"
+#include "DHNick.h"
 #include "DHCity.h"
 #include "DHTown.h"
 #include "DHPerson.h"
@@ -108,7 +109,7 @@ void ADHCar::Configure(const FString& What, FLinearColor Colour, float HowOld, f
 	const TSharedPtr<FJsonObject>* D = nullptr; if (!Book() || !Book()->TryGetObjectField(What, D)) { UE_LOG(LogTemp, Error, TEXT("No car called %s"), *What); return; }
 	auto N = [](const TSharedPtr<FJsonObject>& O, const TCHAR* K, double Else = 0.) { double V = Else; O->TryGetNumberField(K, V); return V; }; auto V3 = [](const TArray<TSharedPtr<FJsonValue>>& A) { return FVector(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber()); }; const TSharedPtr<FJsonObject>& C = *D;
 	Kind = What; Paint = Colour; Age = HowOld; Dirt = HowDirty; bPolice = bLaw; Track = N(C, TEXT("track")); TrackBack = N(C, TEXT("track2"), Track); Dual = N(C, TEXT("dual")); WheelRadius = N(C, TEXT("wheel_radius")); Size = FVector(N(C, TEXT("length")), N(C, TEXT("half_width")), N(C, TEXT("height"))); Belt = N(C, TEXT("belt")); Rock = N(C, TEXT("rock"));
-	const auto& Ax = C->GetArrayField(TEXT("axles")); Axles = FVector2D(Ax[0]->AsNumber(), Ax[1]->AsNumber()); const auto& Rf = C->GetArrayField(TEXT("roof")); Roof = FVector2D(Rf[0]->AsNumber(), Rf[1]->AsNumber()); SteeringAt = V3(C->GetArrayField(TEXT("steering"))); DriverAt = V3(C->GetArrayField(TEXT("driver")));
+	const auto& Ax = C->GetArrayField(TEXT("axles")); Axles = FVector2D(Ax[0]->AsNumber(), Ax[1]->AsNumber()); const auto& Rf = C->GetArrayField(TEXT("roof")); Roof = FVector2D(Rf[0]->AsNumber(), Rf[1]->AsNumber()); SteeringAt = V3(C->GetArrayField(TEXT("steering"))); { const auto& Ws = C->GetArrayField(TEXT("windshield")); const auto& Gh = C->GetArrayField(TEXT("glass_half")); if (Ws.Num() > 3 && Gh.Num() > 1) { Pane = FVector4(Ws[0]->AsNumber(), Ws[1]->AsNumber(), Ws[2]->AsNumber(), Ws[3]->AsNumber()); PaneBy = FVector(Gh[0]->AsNumber(), Gh[1]->AsNumber(), N(C, TEXT("glass_v"), .6)); } } DriverAt = V3(C->GetArrayField(TEXT("driver")));
 	const auto L = C->GetObjectField(TEXT("lamps")); HeadAt = V3(L->GetArrayField(TEXT("head")).Last()->AsArray()); TailAt = V3(L->GetArrayField(TEXT("tail"))[0]->AsArray()); const auto S = C->GetObjectField(TEXT("spec")); Mass = N(S, TEXT("kg"), 1600.); Push = N(S, TEXT("push"), 11000.); Top = N(S, TEXT("top"), 55.); Pay = int32(N(S, TEXT("pay"), 300.)); Tires = N(S, TEXT("grip"), 1.); Hurts = N(S, TEXT("hurt"), 1.); S->TryGetStringField(TEXT("name"), Title); S->TryGetStringField(TEXT("type"), Sort); Rams = N(S, TEXT("ram"), 1.); if (What != TEXT("tow")) Toughness = Mass > 5000.f ? 2.f : 1.f;
 	auto M = [&](const TCHAR* P) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s_%s.%s_%s"), *What, P, *What, P), nullptr, LOAD_NoWarn | LOAD_Quiet); }; BodyMesh = M(TEXT("body")); SteeringMesh = M(TEXT("steering")); WheelMesh = M(TEXT("wheel")); TwinMesh = Dual > 0.f ? M(TEXT("wheel2")) : nullptr; Show();
 }
@@ -146,7 +147,7 @@ const TCHAR* ADHCar::EngineSort() const
 /** Three recordings that overlap, each played at the speed that gives this engine speed; the gearbox, the tyres on a wet road, the sirens and the alarm: all as in the original. */
 void ADHCar::Sounds(float Dt)
 {
-	ADHCity* City = ADHCity::Get(this); if (!City) return; const bool bOn = bDriven && !bHitched && Hp > 0.f; const AActor* Pw = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr; const bool bNear = Pw && FVector::DistSquared(Pw->GetActorLocation(), GetActorLocation()) < FMath::Square(Motor.Num() ? 9500. : 8000.); static const double Cogs[] = { .17, .32, .50, .72, 1.02 };
+	ADHCity* City = ADHCity::Get(this); if (!City) return; const bool bOn = bDriven && !bHitched && Hp > 0.f && Wire <= 0.f; const AActor* Pw = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr; const bool bNear = Pw && FVector::DistSquared(Pw->GetActorLocation(), GetActorLocation()) < FMath::Square(Motor.Num() ? 9500. : 8000.); static const double Cogs[] = { .17, .32, .50, .72, 1.02 };
 	auto Off = [](TObjectPtr<UAudioComponent>& A) { if (A) { A->Stop(); A->DestroyComponent(); A = nullptr; } };
 	const float A = FMath::Abs(Speed) / FMath::Max(Top, 1.f); Shift = FMath::Max(0.f, Shift - Dt); if (Shift <= 0.f) { if (Speed < -.5f) Cog = 1; else if (Cog < 5 && A > Cogs[Cog - 1] * FMath::Lerp(.70f, .97f, Throttle)) { Cog++; Shift = .28f; } else if (Cog > 1 && A < Cogs[Cog - 2] * FMath::Lerp(.50f, .72f, Throttle)) { Cog--; Shift = .22f; } }
 	const float Goal = bOn ? FMath::Clamp(FMath::Max(.13f + (A < .06f ? .10f * Throttle : 0.f), float(A / Cogs[Cog - 1]) * .93f), .13f, 1.f) : 0.f; Revs = FMath::Lerp(Revs, Goal, 1.f - FMath::Exp(-Dt * (Shift > 0.f ? 11.f : 7.f))); Pull = FMath::Lerp(Pull, Throttle * (Shift > 0.f ? .35f : 1.f), 1.f - FMath::Exp(-Dt * 9.f));
@@ -166,12 +167,26 @@ void ADHCar::Sounds(float Dt)
 	Slip = FMath::Max(0.f, Slip - Dt * 4.f);
 }
 
+/** Two wipers whose blades follow the curve of the glass. They sweep while it rains, and lie down when it is dry. */
+void ADHCar::Wipe(float Dt)
+{
+	const bool bWant = bPlayer && !IsBike() && PaneBy.Z > .1; if (!bWant) { for (UStaticMeshComponent* B : Blades) if (IsValid(B)) B->DestroyComponent(); Blades.Reset(); return; } constexpr int32 Each = 5; if (!Blades.Num()) { UStaticMesh* Box = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")); UMaterialInterface* Dark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/Mat/P_trim.P_trim")); for (int32 I = 0; I < Each * 2; I++) { UStaticMeshComponent* B = NewObject<UStaticMeshComponent>(this); B->SetupAttachment(Visual); B->SetStaticMesh(Box); B->SetMaterial(0, Dark); B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false); B->RegisterComponent(); Blades.Add(B); } }
+	const ADHCity* City = ADHCity::Get(this); const bool bRain = City && !City->bDry && !(ADHTown::Get(this) && ADHTown::Get(this)->bBelow); const float Was = Sweep; if ((bRain && Wire <= 0.f && Hp > 0.f) || FMath::Fmod(Sweep, 2.f * PI) > .12f) Sweep += Dt * 3.5f; else Sweep = 0.f; if (bUpFront == false && Sweep > 0.f && int32(Was / PI) != int32(Sweep / PI) && City) const_cast<ADHCity*>(City)->Sound(TEXT("wiper"), GetActorLocation(), .10f);
+	const double A = PI * FMath::Lerp(.04, .72, .5 - .5 * FMath::Cos(Sweep)); const FVector2D D(FMath::Cos(A), FMath::Sin(A)); auto On = [&](const FVector2D& Q, double Off) { const double X = FMath::Clamp(Q.X / .75, -.95, .95), T = Q.Y / PaneBy.Z, U = FMath::Clamp(T, 0., 1.); return FVector(X * (PaneBy.X + (PaneBy.Y - PaneBy.X) * FMath::Pow(U, 1.12) + .016 * FMath::Sin(PI * U)), Pane.X + (Pane.Z - Pane.X) * T - .13 * (1. - X * X) * (1. - .5 * U) - .018 - Off * .8, Pane.Y + (Pane.W - .035 - Pane.Y) * T + .035 * U * (1. - X * X) + .009 + Off * .6) * 100.; };
+	auto Lay = [&](UStaticMeshComponent* B, const FVector& P, const FVector& Q, double Wd) { B->SetRelativeLocationAndRotation((P + Q) * .5, FRotationMatrix::MakeFromXZ(Q - P, FVector(0, -.8, .6)).ToQuat()); B->SetRelativeScale3D(FVector(FVector::Dist(P, Q) * 1.04 * .01, Wd, .008)); };
+	for (int32 I = 0; I < 2; I++) { const FVector2D O(I ? .10 : -.30, -.03); for (int32 K = 0; K < Each - 1; K++) Lay(Blades[I * Each + K], On(O + D * (.13 + .45 * K / (Each - 1)), 0.), On(O + D * (.13 + .45 * (K + 1) / (Each - 1)), 0.), .011); Lay(Blades[I * Each + Each - 1], On(O, .012), On(O + D * .36, .022), .010); }
+}
+/** Hands on the steering wheel, turning with it; or under it, with two wires. */
+void ADHCar::Wheel(FDHMoves& M)
+{
+	const FQuat Tilt(FVector::XAxisVector, -.42); const double Tn = FMath::Clamp(-double(SteerNow) * 6., -1.15, 1.15), Up = DriverAt.Y - .48, T = Clock; M.bWheel = true; for (int32 I = 0; I < 2; I++) { const double O = I ? 1. : -1., A = (I ? .42 : PI - .42) + Tn; const FVector P = Wire > 0.f ? SteeringAt + FVector(O * .07 + FMath::Sin(T * 9. + O) * .012, -.20 + FMath::Sin(T * 13.) * .01, .03) : SteeringAt + Tilt.RotateVector(FVector(FMath::Cos(A) * .185, FMath::Sin(A) * .185, .035)); (I ? M.HandR : M.HandL) = FVector(P.X - DriverAt.X, P.Y - Up, DriverAt.Z - P.Z); }
+}
 void ADHCar::Tick(float Dt)
 {
 	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .002f, .04f);
 	if (bStill) { Clock += Dt; Sounds(Dt); LastV = FVector(0); if (bDriven) Lamps(Brake); return; }
 	if (!bHitched) if (ADHTown* T = ADHTown::Get(this)) { const bool bGround = T->Loaded(GetActorLocation()); if (bGround == bAdrift) { bAdrift = !bGround; Freeze(bAdrift); } if (bAdrift) return; } // no street there yet: wait for it
-	Clock += Dt; Sounds(Dt);
+	Clock += Dt; Sounds(Dt); if (bPlayer || Blades.Num()) Wipe(Dt); if (bPlayer && !IsBike()) if (ADHCity* Cy = ADHCity::Get(this)) if (ADHNick* Nk = Cy->Nick()) if (Nk->Car == this) Wheel(Nk->Moving());
 	if (BarMats.Num() == 2) { const float P = FMath::Fmod(Clock * 2.6f, 1.f); for (int32 I = 0; I < 2; I++) { const bool bLit = bSiren && (I ? P > .5f : P < .5f) && FMath::Fmod(P * 6.f, 1.f) < .62f; BarMats[I]->SetScalarParameterValue(TEXT("glow"), bLit ? 45.f : .15f); BarLights[I]->SetVisibility(bLit); BarLights[I]->SetIntensity(75.f); } }
 	if (bHitched) return;
 	const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; KnockBy = Hit; if (Kind != TEXT("tow") && Kind != TEXT("basebus") && !IsBike()) Hp = FMath::Max(0.f, Hp - FMath::Clamp((Hit - 1.2f) / 11.f, 0.f, 1.f) * 21.f * Hurts * Beaten * (bPolice ? .75f : 1.f)); else Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness * Beaten); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
