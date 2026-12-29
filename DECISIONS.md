@@ -28,3 +28,8 @@
 - Nobody dies of a shot, as in the original. Old saves: "pistol" is the revolver, the one number of rounds went to its box at home.
 - Left out: the sledge on gates and jobs, forcing cars faster with some tools, the sandbag, dropped guns, a friend's weapon over the network.
 - Tests: `./logic.sh arms`, pictures `./ui.sh armpics`.
+
+## Shelf and mouse (2026-12-29)
+- The shelf before the tunnel is cut out of `up_tunnel` when the city is read (`ADHTown::Load`) and hangs as a door of kind "shelf". The passage itself is still the older, narrower one of the export; the original has since been widened for motorcycles.
+- The screen takes the mouse back whenever no page is open (`ADHHud::DrawHUD`): a level opened from the menu kept the menu's "hold to look".
+- Tests: `./logic.sh shelf` (T=100).

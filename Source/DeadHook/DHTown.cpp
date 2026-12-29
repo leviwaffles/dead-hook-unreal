@@ -1,4 +1,5 @@
 #include "DHTown.h"
+#include "DHPerson.h"
 #include "DHCar.h"
 #include "DHCity.h"
 #include "DHNick.h"
@@ -92,7 +93,7 @@ void ADHDoor::Setup(const FDHDoorPlan& P)
 {
 	SetActorTransform(P.At); Title = P.Title; Kind = P.Kind; Wide = P.Wide; Tall = P.Tall; ADHTown* T = ADHTown::Get(this); if (TSharedPtr<FDHSet> S = T->Find(P.Mesh)) for (FDHPart& Q : S->Parts) for (const FTransform& X : Q.At) { UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this); C->SetupAttachment(Leaf); C->SetRelativeTransform(X); C->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/City/%s.%s"), *Q.Name, *Q.Name), nullptr, LOAD_NoWarn | LOAD_Quiet)); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->RegisterComponent(); }
 	if (Kind == TEXT("roll") && P.At.GetScale3D().Z < .5) { bFixed = true; Solid->SetCollisionEnabled(ECollisionEnabled::NoCollision); Open = Want = 1.f; Hold = 1e9f; } // the gate between the two halls stands open for good
-	const bool bRoll = Kind == TEXT("roll"); Solid->SetBoxExtent(FVector(Wide * 50., bRoll ? 8. : 5., Tall * 50.)); Solid->SetRelativeLocation(FVector(bRoll ? 0. : Wide * 50., 0., Tall * 50.));
+	const bool bRoll = Kind == TEXT("roll"); Solid->SetBoxExtent(FVector(Wide * 50., bRoll ? 8. : 5., Tall * 50.)); Solid->SetRelativeLocation(FVector(bRoll ? 0. : Wide * 50., 0., Tall * 50.)); if (Kind == TEXT("shelf")) { Solid->SetBoxExtent(FVector(Wide * 50., 17., Tall * 50.)); Solid->SetRelativeLocation(FVector(Wide * 50., 19., Tall * 50.)); }
 }
 FVector ADHDoor::Middle() const { return GetActorTransform().TransformPosition(FVector(Kind == TEXT("roll") ? 0. : Wide * 50., 0., 100.)); }
 void ADHDoor::Push(const FVector& From, float Long) { if (Want < .5f) if (ADHCity* C = ADHCity::Get(this)) C->Sound(Kind == TEXT("roll") ? TEXT("shutter") : TEXT("door_open"), Middle(), .6f); Want = 1.f; Hold = Long; if (Open < .1f) Way = GetActorTransform().InverseTransformPosition(From).Y > 0. ? 1.f : -1.f; }
@@ -107,8 +108,15 @@ void ADHDoor::Tick(float Dt)
 			if (bWant) { if (Want < .5f) C->Sound(TEXT("shutter"), Middle(), .6f); Want = 1.f; Hold = FMath::Max(Hold, .3f); }
 		}
 	}
+	if (Kind == TEXT("shelf")) // stays open while anybody is on the way through, and swings by itself for a motorcycle
+	{
+		ADHCity* C = ADHCity::Get(this); ADHNick* N = C ? C->Nick() : nullptr; auto In = [&](const FVector& P) { const FVector L = GetActorTransform().InverseTransformPosition(P) * .01; return L.Z > -1. && L.Z < 2.6 && L.X > -.4 && L.X < 2.45 && L.Y > -2.5 && L.Y < 1.4; };
+		if (N && Want < .5f && N->Car && N->Car->IsBike() && FMath::Abs(N->Car->Speed) > .4f) { const FVector To = (Middle() - N->Where()) * FVector(1, 1, 0); if (To.Size() < 600. && FMath::Abs(N->Where().Z - 100.) < 150. && (To.GetSafeNormal() | N->Car->GetActorForwardVector()) * FMath::Sign(N->Car->Speed) > .75) Push(N->Where(), 1.4f); }
+		if (Want > .5f && Hold <= 0.f) { bool bBusy = N && In(N->Where()); if (!bBusy) for (TActorIterator<ADHPerson> It(GetWorld()); It && !bBusy; ++It) bBusy = In(It->GetActorLocation()); if (bBusy) Hold = .5f; }
+	}
 	if (Hold <= 0.f && Want > 0.f) { Want = 0.f; if (Kind != TEXT("roll")) if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("door_close"), Middle(), .5f); } if (Open == Want) return;
-	const bool bRoll = Kind == TEXT("roll"); Open = FMath::FInterpConstantTo(Open, Want, Dt, bRoll ? .67f : 3.2f); if (bRoll) { const double Up = FMath::SmoothStep(0., 1., double(Open)) * .995; Leaf->SetRelativeLocation(FVector(0, 0, Up * Tall * 100.)); const double Left = (1. - Up) * Tall * 50.; Leaf->SetRelativeScale3D(FVector(1., 1., 1. - Up)); /* wound up under the lintel */ Solid->SetCollisionEnabled(Left < 6. ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics); Solid->SetRelativeLocation(FVector(0., 0., Tall * 100. - Left)); Solid->SetBoxExtent(FVector(Wide * 50., 8., Left)); }
+	const bool bRoll = Kind == TEXT("roll"); Open = FMath::FInterpConstantTo(Open, Want, Dt, bRoll ? .67f : Kind == TEXT("shelf") ? 1.11f : 3.2f); if (bRoll) { const double Up = FMath::SmoothStep(0., 1., double(Open)) * .995; Leaf->SetRelativeLocation(FVector(0, 0, Up * Tall * 100.)); const double Left = (1. - Up) * Tall * 50.; Leaf->SetRelativeScale3D(FVector(1., 1., 1. - Up)); /* wound up under the lintel */ Solid->SetCollisionEnabled(Left < 6. ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics); Solid->SetRelativeLocation(FVector(0., 0., Tall * 100. - Left)); Solid->SetBoxExtent(FVector(Wide * 50., 8., Left)); }
+	else if (Kind == TEXT("shelf")) { Leaf->SetRelativeRotation(FRotator(0., -90. * FMath::SmoothStep(0., 1., double(Open)), 0.)); Solid->SetCollisionEnabled(Open > .02f ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics); }
 	else { Leaf->SetRelativeRotation(FRotator(0., -Way * 100.f * FMath::SmoothStep(0.f, 1.f, Open), 0.)); Solid->SetCollisionEnabled(Open > .25f ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics); }
 }
 
@@ -155,6 +163,11 @@ void ADHTown::Load()
 		for (const auto& V : O->GetArrayField(TEXT("p"))) S->Parking.Add(Xf(V->AsArray())); Sets.Add(S->Name, S);
 	}
 	for (const auto& V : B->GetArrayField(TEXT("doors"))) { const auto Q = V->AsObject(); FDHDoorPlan& D = DoorPlans.AddDefaulted_GetRef(); D.Set = Q->GetStringField(TEXT("set")); D.Mesh = Q->GetStringField(TEXT("mesh")); D.Kind = Q->GetStringField(TEXT("kind")); D.Title = Q->GetStringField(TEXT("title")); D.At = Xf(Q->GetArrayField(TEXT("xf"))); D.Wide = Q->GetNumberField(TEXT("wide")); D.Tall = Q->GetNumberField(TEXT("tall")); if (TSharedPtr<FDHSet> Own = Find(D.Set)) { const FVector Mid = D.At.TransformPosition(FVector(D.Kind == TEXT("roll") ? 0. : D.Wide * 50., 0., D.Tall * 50.)); const int32 Cut = Own->Boxes.RemoveAll([&](const auto& O) { return FVector::Dist(O.Key.GetLocation(), Mid) < 25. && FMath::Abs(O.Value.Z - D.Tall * 100.) < 12.; }); if (!Cut) UE_LOG(LogTemp, Display, TEXT("TOWN door %s had no shut copy"), *D.Mesh); } } // what the leaf itself stopped was in the book as well, shut for good
+	if (TSharedPtr<FDHSet> Tn = Find(TEXT("up_tunnel"))) // the shelf in front of the way down hangs on a hidden hinge: it is a door of its own
+	{
+		const FVector At(4441., -406., 3.); TSharedPtr<FDHSet> Sh = MakeShared<FDHSet>(); Sh->Name = TEXT("shelf"); for (int32 I = Tn->Parts.Num() - 1; I >= 0; I--) if (Tn->Parts[I].At.Num() && FVector::Dist(Tn->Parts[I].At[0].GetLocation(), At) < 2.) { FDHPart Q = Tn->Parts[I]; for (FTransform& X : Q.At) X.AddToTranslation(-At); Sh->Parts.Add(Q); Tn->Parts.RemoveAt(I); }
+		const int32 Cut = Tn->Boxes.RemoveAll([&](const auto& O) { return FVector::Dist(O.Key.GetLocation(), At + FVector(102., 19., 107.)) < 12. && O.Value.X < 215.; }); UE_LOG(LogTemp, Display, TEXT("TOWN the shelf: %d parts, %d solid"), Sh->Parts.Num(), Cut); Sets.Add(Sh->Name, Sh); FDHDoorPlan& D = DoorPlans.AddDefaulted_GetRef(); D.Set = TEXT("up_tunnel"); D.Mesh = D.Kind = TEXT("shelf"); D.At = FTransform(At); D.Wide = 2.04f; D.Tall = 2.15f;
+	}
 	UE_LOG(LogTemp, Display, TEXT("TOWN %d sets read in %.2f s"), Sets.Num(), FPlatformTime::Seconds() - T0);
 }
 
