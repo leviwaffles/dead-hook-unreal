@@ -33,3 +33,4 @@
 - The shelf before the tunnel is cut out of `up_tunnel` when the city is read (`ADHTown::Load`) and hangs as a door of kind "shelf". The passage itself is still the older, narrower one of the export; the original has since been widened for motorcycles.
 - The screen takes the mouse back whenever no page is open (`ADHHud::DrawHUD`): a level opened from the menu kept the menu's "hold to look".
 - Tests: `./logic.sh shelf` (T=100).
+- The man with keys in both underground lots (`ADHDeep::Wrecked`) sells three wrecks, other ones every 20 minutes: $80 to $160, hp 18-30, at most 15-18 m/s, half the push. Kept in the garage and loaded again, such a car drives at its normal speed. The gate of The Depot's ramp swings away from whoever comes. Test: `./logic.sh wreck -Only=0|1` (T=75).
