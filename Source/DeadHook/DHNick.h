@@ -15,7 +15,7 @@ public:
 	virtual void Tick(float Dt) override; virtual void CalcCamera(float Dt, struct FMinimalViewInfo& Out) override; virtual void Landed(const FHitResult& H) override;
 	/** 1 through his eyes, 2 from behind, 3 over the shoulder; in a car 1 behind, 2 further back, 3 at the wheel, 4 bonnet, 5 bumper, 6 front wheel. */ int32 FootShot = 1, CarShot = 1; void SetShot(int32 I); bool Outside() const; /** Radians: up, left, tilted. */ void Kick(float P, float Y, float R); /** 0..1: running and jumping cost it. */ float Stamina = 1.f;
 	/** Off a motorcycle, through the air; he lies there for a moment. */
-	void Thrown(const FVector& Push, float Harm); float Lies = 0.f, LiesFor = 0.f;
+	void Thrown(const FVector& Push, float Harm); float Lies = 0.f, LiesFor = 0.f; FVector LiesAt = FVector(0), Firm = FVector(0); float FirmT = 0.f; bool bLost = false;
 	void GetIn(ADHCar* C); void GetOut(bool bForce = false);
 	ADHCar* Nearest(float Within) const;
 	UPROPERTY() TObjectPtr<ADHCar> Car;
@@ -25,7 +25,7 @@ public:
 	float Hp = 100.f, LastHurt = 0.f, Shake = 0.f; /** Seconds: from a jar, blows hurt less; from a tin, he mends by himself. */ float Numb = 0.f, Mend = 0.f; UPROPERTY() TObjectPtr<ADHCar> LastCar; UPROPERTY() TObjectPtr<ADHThing> Thing; UPROPERTY() TObjectPtr<ADHPerson> Body; bool bMenu = false, bAiming = false;
 	void Hurt(float Much, const FVector& Way, ADHPerson* By = nullptr); /** After a blow turned aside at the last moment: the next one counts double, this long. */ float Opening = 0.f; void Freeze(float Long); /** For tests. */ int32 Parried = 0, Landed1 = 0; FString LastBlow; void Face(float Y, float P) { Yaw = Y; Pitch = P; } void Put(const FVector& At, float TurnTo); float GetVelocityNow() const; bool Carrying() const { return Thing || Body; } void DropIt(float Throw = 0.f); void Punch(int32 What, bool bHeavy = false); void Shoot(); void Reload(); bool Gun() const; /** The ring of weapons: open, what is pointed at; and what the screen says. */ bool bRing = false; FString PickArm; FVector2D Point = FVector2D(0); float ShowFor = 0.f, Loading = 0.f; void Offers(TArray<struct FDHOffer>& E, TArray<struct FDHOffer>& F); FDHMoves& Moving() { return Moves; } FVector Looking() const;
 	/** Moves him from place to place, through the air if need be: ropes, ladders. */
-	void Along(const TArray<FVector>& P); bool Busy() const { return Way.Num() > 0; } /** In somebody else's uniform. */ void Dress(bool bPolice); bool bBlue = false;
+	void Along(const TArray<FVector>& P); bool Busy() const { return Way.Num() > 0 || Climb.bOn; } /** On a ladder or a fire escape: his feet, from its foot to its top, in centimetres along it. */ struct FClimb { TArray<FVector> Path; FVector Face = FVector(0), Last = FVector(0); double D = 0., Long = 0.; float Pace = 0.f; bool bOn = false; } Climb; void StartClimb(const TArray<FVector>& P, const FVector& Face1, bool bTop); void EndClimb(); void Climbing(float Dt, float Want, bool bFast, bool bLetGo); class UDHTow* Hook(const ADHCar* C) const; /** In somebody else's uniform. */ void Dress(bool bPolice); bool bBlue = false;
 	/** Where he is, in the car or out of it. */
 	FVector Where() const;
 private:

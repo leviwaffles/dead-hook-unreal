@@ -9,7 +9,7 @@ class UDHGarage : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 public:
-	static UDHGarage* Get(const UObject* On); virtual void Tick(float Dt) override; virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHGarage, STATGROUP_Tickables); } virtual bool ShouldCreateSubsystem(UObject* O) const override { return Super::ShouldCreateSubsystem(O); }
+	/** The safe: the same one wherever it is opened. */ static void Safe(const UObject* On); static UDHGarage* Get(const UObject* On); virtual void Tick(float Dt) override; virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHGarage, STATGROUP_Tickables); } virtual bool ShouldCreateSubsystem(UObject* O) const override { return Super::ShouldCreateSubsystem(O); }
 	static FVector At(double U, double V, double Z = .03) { return FVector(42.2 - U, -4. + V, Z) * 100.; }
 	void Offers(ADHNick* N, TArray<struct FDHOffer>& E, TArray<struct FDHOffer>& F); void Dress(); void Refit(ADHCar* Truck);
 	struct FRow { FString Id, Name, What; int32 Cost = 0, Level = 0, Most = 1; bool bTruck = false; FString Why; }; void Rows(TArray<FRow>& Out, bool bTruck) const; bool Buy(const FRow& R);

@@ -66,13 +66,13 @@ public:
 	/** Seconds until he has it running without a key. */ float Wire = 0.f; /** The windscreen: low edge and high edge (back, up), half as wide below and above, and how tall in the units of the old glass. */ FVector4 Pane = FVector4(0, 0, 0, 0); FVector PaneBy = FVector(0); float Sweep = 0.f; UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Blades; void Wipe(float Dt); void Wheel(struct FDHMoves& M); bool bAdrift = false; float Beaten = 1.f; bool bPlayer = false, bHitched = false, bStolen = false, bSiren = false, bPaid = false; float Knock = 0.f, KnockBy = 0.f, Tires = 1.f, Hurts = 1.f, Drift = 0.f, Beta = 0.f;
 	/** A place in the car's old space, in the world. */
 	FVector OnGround(const FVector& P) const { return GetActorTransform().TransformPosition(Spot(P)); }
-	void SetGround(const FVector& G, const FQuat& Q); void SetHitched(bool bOn); void Roll(float Angle, bool bAll, bool bBack); void BeaconGlow(float G); void SetSitter(ADHPerson* P);
+	void SetGround(const FVector& G, const FQuat& Q, /** One smooth way on from where it was, not a jump: the picture must know, or it smears. */ bool bOn = false); void SetHitched(bool bOn); void Roll(float Angle, bool bAll, bool bBack); void BeaconGlow(float G); void SetSitter(ADHPerson* P);
 	/** The most the front wheels turn at this speed. */
 	virtual float Lock() const; void Freeze(bool bOn);
 	/** What a motorcycle does otherwise. Laden: somebody lies across the back of it. bUpFront: the rider pulls the front wheel up. */
 	virtual bool IsBike() const { return false; } virtual USceneComponent* SeatOn() const; virtual FVector SeatAt(int32 Seat) const; UPROPERTY() TObjectPtr<class ADHPerson> Laden; bool bUpFront = false; static TSharedPtr<class FJsonObject> Data(const FString& What);
 
-	/** Moved along by hand, or stood still for somebody in the back; how well the brakes bite. */ bool bStill = false; float Stopping = 1.f;
+	/** Moved along by hand, or stood still for somebody in the back; how well the brakes bite. */ bool bStill = false; /** Parked for good: nothing pushes it, and nothing can fall away under it. */ bool bAnchored = false; void Anchor(bool bOn); float Stopping = 1.f;
 	float Throttle = 0.f, Brake = 0.f, Steer = 0.f; bool bHandbrake = false, bDriven = false;
 	/** Forward speed in metres a second. */
 	float Speed = 0.f;

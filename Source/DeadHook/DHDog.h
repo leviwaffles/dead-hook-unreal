@@ -26,5 +26,6 @@ public:
 	UPROPERTY() TObjectPtr<UPoseableMeshComponent> Skin; UPROPERTY() TObjectPtr<UPoseableMeshComponent> Band; FDHDogBody Body;
 private:
 	UDHState* St() const; ADHStory* Y() const; ADHNick* N() const; ADHCity* C() const; void After(float T, TFunction<void()> Do); bool Go(const FVector& To, float Pace, float Dt, float Near); void WalkTo(const TArray<FVector>& Way, float Pace, TFunction<void()> Then = nullptr); void Stray(float Dt); void Live(float Dt); void AtHome(float Dt); void Along(float Dt); FString Food() const; void Eat(); void Ground(float Dt); void Sound(const TCHAR* Name, float Loud);
+	/** He lives in the bus now, and is in it. */ bool bAboard = false; bool Aboard() const; void InBus(float Dt); class ADHBus* Bus() const; bool Within(const FVector& P) const;
 	TArray<FVector> Going, Trail; TFunction<void()> Then; TArray<TPair<float, TFunction<void()>>> Later; float Pace = 1.4f, T = 0.f, Wait = 2.f, Stuck = 0.f, DigCd = 90.f, ChaseCd = 0.f, DannyCd = 25.f, Shaken = 0.f, Watch = 0.f, FastY = 0.f; int32 Warned = 0; bool bShown = false; FVector Was = FVector(0), Toy = FVector(0), ToyV = FVector(0), DigAt = FVector(0); int32 ToyIs = 0; TWeakObjectPtr<ADHPerson> Prey; UPROPERTY() TObjectPtr<ADHCar> Ride; UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> Things; UPROPERTY() TObjectPtr<class UStaticMeshComponent> Shoe; TSet<uint32> Seen;
 };

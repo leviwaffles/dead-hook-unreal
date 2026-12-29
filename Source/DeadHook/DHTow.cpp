@@ -127,11 +127,11 @@ void UDHTow::TickComponent(float Dt, ELevelTick Type, FActorComponentTickFunctio
 	case Lower: Raise = Toward(Raise, 0.f, T / .75f); if (Raise == 0.f) Release(); break;
 	}
 	if (Load && bRolling && (Step == Reach || Step == Pull)) { if (Step == Reach && bSlack) { Own -= Own.GetClampedToMaxSize(300. * Dt); StartAt = Load->OnGround(FVector(0)) + Own * Dt; StartTurn = Load->GetActorQuat(); } else { const FTransform X = Truck->GetActorTransform(); StartAt = X.TransformPositionNoScale(RelAt); StartTurn = X.GetRotation() * RelTurn; } }
-	if (Load && Step == Reach && bRolling) { const double Free = End < 0.f ? Load->Axles.Y : Load->Axles.X; const FVector Was = Axle; Load->SetGround(StartAt, StartTurn); Axle = Load->OnGround(FVector(0., 0., Free)); Load->Roll(float((Axle - Was) | StartTurn.GetForwardVector()) * .01f / Load->WheelRadius, true, End < 0.f); }
+	if (Load && Step == Reach && bRolling) { const double Free = End < 0.f ? Load->Axles.Y : Load->Axles.X; const FVector Was = Axle; Load->SetGround(StartAt, StartTurn, true); Axle = Load->OnGround(FVector(0., 0., Free)); Load->Roll(float((Axle - Was) | StartTurn.GetForwardVector()) * .01f / Load->WheelRadius, true, End < 0.f); }
 	if (Load && Step != Reach)
 	{
 		FVector G; FQuat Q; const FVector Was = Axle; Pose(Ease(Raise), G, Q); if (Step == Pull) { const float E = Ease(Hauled); G = FMath::Lerp(StartAt, G, E); Q = FQuat::Slerp(StartTurn, Q, E); }
-		Load->SetGround(G, Q); Load->Roll(float((Axle - Was) | Q.GetForwardVector()) * .01f / Load->WheelRadius, Raise == 0.f, End < 0.f); Truck->Hull->AddForce(-Truck->GetVelocity() * FMath::Min(Load->Mass, 5200.f) * .05f);
+		Load->SetGround(G, Q, true); Load->Roll(float((Axle - Was) | Q.GetForwardVector()) * .01f / Load->WheelRadius, Raise == 0.f, End < 0.f); Truck->Hull->AddForce(-Truck->GetVelocity() * FMath::Min(Load->Mass, 5200.f) * .05f);
 	}
 	Draw(Dt);
 }

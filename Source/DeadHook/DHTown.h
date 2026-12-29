@@ -57,15 +57,17 @@ public:
 	TSharedPtr<FDHSet> Find(const FString& Name) const { const TSharedPtr<FDHSet>* S = Sets.Find(Name); return S ? *S : nullptr; }
 	/** Puts a set down for good, or finds the one that stands already. */
 	ADHPiece* Put(const FString& Name, const FTransform& At = FTransform::Identity, bool bNow = false); void Take(const FString& Name); ADHPiece* Standing(const FString& Name) const; void Each(TFunctionRef<void(const FString&, ADHPiece*)> Do) const { for (const auto& F : Fixed) if (IsValid(F.Value)) Do(F.Key, F.Value); }
+	/** Loaded, and with something under it: below the street the rooms come later than the block above them, and go earlier. */ bool Carries(const FVector& P, const AActor* Not = nullptr) const;
+	/** The same with a texture that goes along: for whatever moves, all its walls and steel. */ static void Along(class UMeshComponent* M);
 	/** Every piece that stands round that place. */ void Around(const FVector& P, TArray<ADHPiece*>& Out) const { const FIntPoint Q = CellOf(P); for (const auto* L : { &Blocks, &Tiles }) for (const auto& B : *L) if (IsValid(B.Value) && FMath::Abs(B.Key.X - Q.X) < 2 && FMath::Abs(B.Key.Y - Q.Y) < 2) Out.Add(B.Value); for (const auto& B : Fixed) if (IsValid(B.Value)) Out.Add(B.Value); }
 	/** All that is near is there. */
 	bool Ready() const { return bReady; } bool Settled() const { return bSettled; } int32 Frames = 0; void Parks(FIntPoint C, TArray<FTransform>& Out) const; void Fill(const FVector& P, double Seconds); bool Loaded(const FVector& P) const;
-	bool Fetch(FDHSet& S) { return Ask(S, false); } FTransform Frame(FIntPoint C) const { return CellFrame(C); } const TArray<TArray<FVector>>& Climbs(FIntPoint C); void Power(bool bOn); bool bPower = true, bBelow = false; UMaterialInterface* Lamp(int32 I) const;
+	bool Fetch(FDHSet& S) { return Ask(S, false); } FTransform Frame(FIntPoint C) const { return CellFrame(C); } const TArray<TArray<FVector>>& Climbs(FIntPoint C); /** Which way each of them is climbed; Z is 1 for a fire escape. */ const TArray<FVector>& Faces(FIntPoint C); void Power(bool bOn); bool bPower = true, bBelow = false; UMaterialInterface* Lamp(int32 I) const;
 	UPROPERTY() TArray<TObjectPtr<ADHDoor>> Doors; UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Lamps; TArray<FString> LampNames; TArray<FDHDoorPlan> DoorPlans; TArray<FBox2D> Holes;
 	/** Everything else in the book: nights, prices, places. */
 	TSharedPtr<class FJsonObject> Book;
 private:
-	TMap<FString, TArray<TArray<FVector>>> Ways; void Load(); bool Ask(FDHSet& S, bool bNow); void Lay(FIntPoint C); void Cover(FIntPoint C); FTransform CellFrame(FIntPoint C) const;
+	TMap<FString, TArray<TArray<FVector>>> Ways; TMap<FString, TArray<FVector>> Looks; void Load(); bool Ask(FDHSet& S, bool bNow); void Lay(FIntPoint C); void Cover(FIntPoint C); FTransform CellFrame(FIntPoint C) const;
 	TMap<FString, TSharedPtr<FDHSet>> Sets; UPROPERTY() TMap<FString, TObjectPtr<ADHPiece>> Fixed; UPROPERTY() TMap<FIntPoint, TObjectPtr<ADHPiece>> Blocks; UPROPERTY() TMap<FIntPoint, TObjectPtr<ADHPiece>> Tiles; UPROPERTY() TMap<FIntPoint, TObjectPtr<UDHBoxes>> Floors; UPROPERTY() TArray<TObjectPtr<ADHPiece>> Closures;
 	FIntPoint Here = FIntPoint(9999, 9999); bool bReady = false, bSettled = false; float Look = 0.f;
 };

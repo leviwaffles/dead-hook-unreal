@@ -53,3 +53,13 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - `.cache/parts.sh <script> <seconds> parts...` runs independent parts of a test side by side.
 - `DHFolk` holds what makes the street itself: rubbish that can be lifted, thrown and carried; twenty-one regulars with a home, friends and a timetable (hour kept in `Times["hour"]`, three minutes to the hour); and the lookout on the roof with binoculars, marks on the map and Danny on watch. Rubbish is taken out of the baked pieces and stays away until Nick is 400 m off.
 - Who has reached a shop, home or the subway ahead of the clock is not put on the street again until the clock has caught up.
+
+## The long list of 29 December
+- **The bus stays where it is left.** While parked it is anchored; its place is saved every time it stops. Only one that sinks in the harbor comes back to the yard, for $300.
+- **Side door.** Cut into the empty wall beside the cell, with steps that come down when the bus is parked. The bus also has the garage's safe (one safe, two doors) and a blanket for the dog.
+- **Textures that depend on the place in the world** slid over anything that moved. Parts that hang on something moving use `M_SurfaceAlong`, which counts from the object.
+- **Slits below the street.** `tools/scan` walks every reachable place and shoots rays; whatever sees nothing gets a small piece of concrete behind it (`tools/mend.py`, meshes `C_D9000`..). They have no collision and never stand in sight of anything else. Tunnels also load 280 m ahead instead of 130.
+- **The alley.** The doors of five shops were put up at the origin of the world, which is the home alley; now they hang in their shops and swing. The invisible wall was the toll gate's box, waiting at the origin until it was needed.
+- **Motorcycles** go onto the tow truck and into pickups, vans, trucks and the bus wherever they fit, as in the original.
+- **Towed cars** were moved by teleport each frame, which left them without motion for the anti-aliasing: they smeared.
+- **Thrown off a motorcycle** the body no longer drags its own anchor away; whoever does fall out of the world is put back where he last stood.

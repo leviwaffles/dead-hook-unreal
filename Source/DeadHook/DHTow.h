@@ -17,7 +17,7 @@ public:
 	/** What the key would do now, or nothing. */
 	FString Offer(); void Use(); void Attach(ADHCar* Car, float WhichEnd, bool bOnTheMove = false); void Release(); void SetDown();
 	/** The gear works and the truck has to stand still for it. */ bool Stands() const { return Busy() && !bRolling; }
-	UPROPERTY() TObjectPtr<ADHCar> Load;
+	ADHCar* Puller() const { return Truck; } UPROPERTY() TObjectPtr<ADHCar> Load;
 	/** Only a hitch on the back of something else: no lift, no lamp. */ bool bBare = false; float Behind = .55f;
 	EStep Step = Rest; float End = -1.f, Raise = 0.f, Fast = 1.f;
 private:

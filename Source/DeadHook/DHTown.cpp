@@ -133,8 +133,9 @@ int32 ADHTown::KindAt(FIntPoint C)
 const TArray<TArray<FVector>>& ADHTown::Climbs(FIntPoint C)
 {
 	const FString Own = FString::Printf(TEXT("cell_%d_%d"), C.X, C.Y); const FString K = C == FIntPoint(0, 0) ? FString(TEXT("home")) : Find(Own) ? Own : FString::Printf(TEXT("block%d"), KindAt(C)); if (TArray<TArray<FVector>>* W = Ways.Find(K)) return *W; TArray<TArray<FVector>>& R = Ways.Add(K); const TSharedPtr<FJsonObject>* P; const TSharedPtr<FJsonObject>* Q; const TArray<TSharedPtr<FJsonValue>>* A; if (!Book || !Book->TryGetObjectField(TEXT("places"), P) || !(*P)->TryGetObjectField(K, Q)) return R;
-	for (const TCHAR* F : { TEXT("climbs"), TEXT("escapes") }) if ((*Q)->TryGetArrayField(F, A)) for (const auto& V : *A) { const TArray<TSharedPtr<FJsonValue>>* W; if (!V->AsObject()->TryGetArrayField(TEXT("path"), W) || W->Num() < 2) continue; TArray<FVector>& L = R.AddDefaulted_GetRef(); for (const auto& X : *W) { const auto& C3 = X->AsObject()->GetArrayField(TEXT("v")); L.Add(FVector(C3[0]->AsNumber(), C3[2]->AsNumber(), C3[1]->AsNumber())); } } return R;
+	TArray<FVector>& Fc = Looks.FindOrAdd(K); for (const TCHAR* F : { TEXT("climbs") }) if ((*Q)->TryGetArrayField(F, A)) for (const auto& V : *A) { const TArray<TSharedPtr<FJsonValue>>* W; if (!V->AsObject()->TryGetArrayField(TEXT("path"), W) || W->Num() < 2) continue; TArray<FVector>& L = R.AddDefaulted_GetRef(); for (const auto& X : *W) { const auto& C3 = X->AsObject()->GetArrayField(TEXT("v")); L.Add(FVector(C3[0]->AsNumber(), C3[2]->AsNumber(), C3[1]->AsNumber())); } const TArray<TSharedPtr<FJsonValue>>& Fa = V->AsObject()->GetObjectField(TEXT("face"))->GetArrayField(TEXT("v")); Fc.Add(FVector(Fa[0]->AsNumber(), Fa[2]->AsNumber(), V->AsObject()->GetStringField(TEXT("kind")) == TEXT("escape") ? 1. : 0.)); } return R;
 }
+const TArray<FVector>& ADHTown::Faces(FIntPoint C) { const FString Own = FString::Printf(TEXT("cell_%d_%d"), C.X, C.Y); Climbs(C); return Looks.FindOrAdd(C == FIntPoint(0, 0) ? FString(TEXT("home")) : Find(Own) ? Own : FString::Printf(TEXT("block%d"), KindAt(C))); }
 FTransform ADHTown::CellFrame(FIntPoint C) const { return FTransform(FRotator(0., Turned(C) ? 180. : 0., 0.), CellAt(C)); }
 UMaterialInterface* ADHTown::Lamp(int32 I) const { return Lamps.IsValidIndex(I) ? Lamps[I] : nullptr; }
 
@@ -211,6 +212,15 @@ void ADHTown::BeginPlay()
 	Put(TEXT("pier"));
 }
 bool ADHTown::Loaded(const FVector& P) const { const FIntPoint C = CellOf(P); return Floors.Contains(C); }
+bool ADHTown::Carries(const FVector& P, const AActor* Not) const
+{
+	if (!Loaded(P)) return false; if (P.Z > -100. || P.Y > 54000.) return true; /* the harbor is no floor */ FHitResult H; FCollisionQueryParams Q(SCENE_QUERY_STAT(DHCarries), false, Not); return GetWorld()->LineTraceSingleByObjectType(H, P + FVector(0, 0, 60.), P - FVector(0, 0, 900.), FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+}
+void ADHTown::Along(UMeshComponent* M)
+{
+	if (!M) return; UMaterialInterface* Mv = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Mat/M_SurfaceAlong.M_SurfaceAlong")); if (!Mv) return;
+	for (int32 I = 0; I < M->GetNumMaterials(); I++) if (UMaterialInterface* Old = M->GetMaterial(I)) if (const UMaterial* Bs = Old->GetMaterial()) if (Bs->GetFName() == TEXT("M_Surface")) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Mv, M); if (UMaterialInstance* In = Cast<UMaterialInstance>(Old)) D->K2_CopyMaterialInstanceParameters(In); M->SetMaterial(I, D); }
+}
 void ADHTown::Fill(const FVector& P, double Seconds) { Here = FIntPoint(9999, 9999); (void)P; Look = 0.f; (void)Seconds; bReady = false; }
 
 void ADHTown::Tick(float Dt)
@@ -225,7 +235,7 @@ void ADHTown::Tick(float Dt)
 	}
 	// a little at a time, the nearest first
 	TArray<ADHPiece*> Todo; auto See = [&](ADHPiece* Q) { if (IsValid(Q) && !Q->bDone) Todo.Add(Q); }; for (auto& K : Fixed) See(K.Value); for (auto& K : Tiles) See(K.Value); for (auto& K : Blocks) See(K.Value); for (ADHPiece* Q : Closures) if (IsValid(Q) && FVector::Dist2D(Q->GetActorLocation(), P) < 26000.) See(Q);
-	Todo.Sort([&](const ADHPiece& A, const ADHPiece& B) { return FVector::DistSquared2D(A.GetActorLocation(), P) < FVector::DistSquared2D(B.GetActorLocation(), P); }); const double Until = FPlatformTime::Seconds() + (bReady ? .0016 : .05); bool bAll = true;
+	Todo.Sort([&](const ADHPiece& A, const ADHPiece& B) { return FVector::DistSquared2D(A.GetActorLocation(), P) < FVector::DistSquared2D(B.GetActorLocation(), P); }); const double Until = FPlatformTime::Seconds() + (bReady ? P.Z < -300. ? .004 : .0016 : .05); bool bAll = true;
 	for (ADHPiece* Q : Todo) { if (!Q->Work(Until)) bAll = false; if (FPlatformTime::Seconds() > Until) { bAll = false; break; } } bSettled = bAll; if (bAll && !bReady) { bReady = true; UE_LOG(LogTemp, Display, TEXT("TOWN ready after %.1f s"), GetWorld()->GetRealTimeSeconds()); }
 }
 void ADHTown::Parks(FIntPoint C, TArray<FTransform>& Out) const

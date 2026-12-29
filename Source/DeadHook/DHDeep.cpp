@@ -24,7 +24,7 @@
 #include "Serialization/JsonSerializer.h"
 
 using FRow = FDHSheet::FRow; static FString M(int32 V) { return FString::Printf(TEXT("$%s"), *UDHState::Money(V)); }
-ADHDeep::ADHDeep() { PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); RootComponent->SetMobility(EComponentMobility::Movable); GateBox = CreateDefaultSubobject<UBoxComponent>(TEXT("Gate")); GateBox->SetupAttachment(RootComponent); GateBox->SetMobility(EComponentMobility::Movable); GateBox->SetBoxExtent(FVector(9., 440., 130.)); GateBox->SetCollisionProfileName(TEXT("BlockAll")); GateBox->SetCollisionObjectType(ECC_WorldStatic); }
+ADHDeep::ADHDeep() { PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); RootComponent->SetMobility(EComponentMobility::Movable); GateBox = CreateDefaultSubobject<UBoxComponent>(TEXT("Gate")); GateBox->SetupAttachment(RootComponent); GateBox->SetMobility(EComponentMobility::Movable); GateBox->SetBoxExtent(FVector(9., 440., 130.)); GateBox->SetCollisionProfileName(TEXT("BlockAll")); GateBox->SetCollisionObjectType(ECC_WorldStatic); GateBox->SetCollisionEnabled(ECollisionEnabled::NoCollision); /* until it hangs where it belongs: it stood in the home alley, and nobody saw it */ }
 ADHDeep* ADHDeep::Get(const UObject* On) { UWorld* W = On ? On->GetWorld() : nullptr; if (!W) return nullptr; static TMap<TWeakObjectPtr<UWorld>, TWeakObjectPtr<ADHDeep>> All; TWeakObjectPtr<ADHDeep>& D = All.FindOrAdd(W); if (!D.IsValid()) { TActorIterator<ADHDeep> It(W); D = It ? *It : nullptr; } return D.Get(); }
 ADHCity* ADHDeep::C() const { return ADHCity::Get(this); } ADHNick* ADHDeep::N() const { return C() ? C()->Nick() : nullptr; } UDHState* ADHDeep::S() const { return UDHState::Get(this); } ADHStory* ADHDeep::Y() const { return ADHStory::Get(this); }
 int32 ADHDeep::K(const TCHAR* W) const { return S()->Prep.FindRef(FString(TEXT("deep_")) + W); } void ADHDeep::Set(const TCHAR* W, int32 V) { S()->Prep.Add(FString(TEXT("deep_")) + W, V); S()->Keep(); } float& ADHDeep::T(const TCHAR* W) const { return S()->Times.FindOrAdd(FString(TEXT("deep_")) + W); }
@@ -69,8 +69,8 @@ void ADHDeep::Stand(float Dt)
 	ADHTown* Tn = ADHTown::Get(this); const FVector Me = N()->Where(); const bool bLow = Me.Z < -230.;
 	for (FHold& H : Holds)
 	{
-		ADHPiece* P = Tn->Standing(H.Set); if (!P) { if ((bLow || !H.bDeep) && FVector::Dist2D(Me, H.At) < (H.R + 130.) * 100.) { P = Tn->Put(H.Set, H.Set.StartsWith(TEXT("den")) || H.Set.StartsWith(TEXT("camp")) ? ById(*H.Set)->At : FTransform::Identity); bPutAny = true; } if (!P) continue; }
-		const bool bWant = H.Set.StartsWith(TEXT("ramp")) ? FVector::Dist2D(Me, H.At) < 16000. : Me.Z < -200. && FVector::Dist2D(Me, H.At) < (H.R + 170.) * 100.; if (bWant != H.bShown || P->bDone != H.bWasDone) { H.bShown = bWant; H.bWasDone = P->bDone; P->Show(bWant); }
+		ADHPiece* P = Tn->Standing(H.Set); if (!P) { if ((bLow || !H.bDeep) && FVector::Dist2D(Me, H.At) < (H.R + 280.) * 100.) { P = Tn->Put(H.Set, H.Set.StartsWith(TEXT("den")) || H.Set.StartsWith(TEXT("camp")) ? ById(*H.Set)->At : FTransform::Identity); bPutAny = true; } if (!P) continue; }
+		const bool bWant = H.Set.StartsWith(TEXT("ramp")) ? FVector::Dist2D(Me, H.At) < 16000. : Me.Z < -200. && FVector::Dist2D(Me, H.At) < (H.R + 260.) * 100.; if (bWant != H.bShown || P->bDone != H.bWasDone) { H.bShown = bWant; H.bWasDone = P->bDone; P->Show(bWant); }
 	}
 	for (int32 I = 0; I < 2; I++) if (!bLots[I]) if (ADHPiece* P = Tn->Standing(I ? TEXT("lot1") : TEXT("lot0"))) if (P->bSolid) { bLots[I] = true; Lots(-1.f - I); }
 }
@@ -110,7 +110,7 @@ void ADHDeep::Gate(float Dt)
 	ADHTown* Tn = ADHTown::Get(this); const FVector Me = N()->Where(), G(44000., 10400., 15.); const double D = FVector::Dist2D(Me, G); if (D > 26000.) { if (IsValid(GateBit)) { GateBit->Destroy(); GateBit = nullptr; } return; }
 	if (!IsValid(GateBit)) { GateBit = GetWorld()->SpawnActor<ADHPiece>(); GateBit->Set = Tn->Find(TEXT("gate0")); } if (!GateBit->bDone && GateBit->Set && Tn->Fetch(*GateBit->Set)) GateBit->Work(FPlatformTime::Seconds() + .002);
 	const bool bUp = K(TEXT("gate")) > 0 && D < (Me.X < G.X ? 2800. : 1900.) && Me.Z > -900.; if (GateOpen <= 0.f) GateWay = Me.X < G.X ? 1.f : -1.f; /* away from whoever comes */ const float Was = GateOpen; GateOpen = FMath::FInterpConstantTo(GateOpen, bUp ? 1.f : 0.f, Dt, .55f); if (Was != GateOpen && (Was == 0.f || Was == 1.f)) C()->Sound(TEXT("shutter"), G, .7f, .7f);
-	const FQuat Q(FVector::ZAxisVector, 1.52 * GateWay * FMath::SmoothStep(0.f, 1.f, GateOpen)); const FTransform X(Q, FVector(44000., 10840., 15.) + Q.RotateVector(FVector(0., -440., 0.))); GateBit->SetActorTransform(X); GateBox->SetWorldTransform(FTransform(Q, X.GetLocation() + FVector(0, 0, 130.)));
+	const FQuat Q(FVector::ZAxisVector, 1.52 * GateWay * FMath::SmoothStep(0.f, 1.f, GateOpen)); const FTransform X(Q, FVector(44000., 10840., 15.) + Q.RotateVector(FVector(0., -440., 0.))); GateBit->SetActorTransform(X); GateBox->SetWorldTransform(FTransform(Q, X.GetLocation() + FVector(0, 0, 130.))); if (GateBox->GetCollisionEnabled() == ECollisionEnabled::NoCollision) GateBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 }
 void ADHDeep::Tarp(float Dt)
 {

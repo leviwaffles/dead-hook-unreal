@@ -2,6 +2,8 @@
 #include "DHCity.h"
 #include "DHNick.h"
 #include "DHPerson.h"
+#include "DHStory.h"
+#include "EngineUtils.h"
 #include "DHTown.h"
 #include "DHUnder.h"
 #include "Components/AudioComponent.h"
@@ -106,9 +108,69 @@ float ADHBike::Lock() const { return FMath::Min(.60f, FMath::Atan(float(FMath::A
 
 void ADHBike::Tick(float Dt)
 {
-	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .002f, .04f); if (!bHitched && !bStill) return;
-	const FVector P = GetActorLocation(); const float Sp = float(((P - Was) | GetActorForwardVector()) / Dt * .01), Y = GetActorRotation().Yaw; if (FMath::Abs(Sp) < 90.f) Speed = FMath::Lerp(Speed, Sp, .3f); YawRate = FMath::Lerp(YawRate, FMath::DegreesToRadians(float(FMath::FindDeltaAngleDegrees(YawWas, Y))) / Dt, .3f); Was = P; YawWas = Y; // shown for somebody else, or carried
+	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .002f, .04f); if (Aboard || bIn) { Riding_(Dt); return; } if (!bHitched && !bStill) return;
+	const FVector P = GetActorLocation(); const float Sp = bHitched && !bPuppet ? 0.f : float(((P - Was) | GetActorForwardVector()) / Dt * .01), Y = GetActorRotation().Yaw; if (FMath::Abs(Sp) < 90.f) Speed = FMath::Lerp(Speed, Sp, .3f); YawRate = FMath::Lerp(YawRate, FMath::DegreesToRadians(float(FMath::FindDeltaAngleDegrees(YawWas, Y))) / Dt, .3f); Was = P; YawWas = Y; // shown for somebody else, or carried
 	bFallen = GetActorUpVector().Z < .5; const bool bRuns = (bPuppet || bStill) && !bFallen && (Sitter || Riders.Num()); Lean = FMath::Lerp(Lean, bRuns ? FMath::Clamp(FMath::Atan(Speed * YawRate / 9.8f), -.8f, .8f) : 0.f, .2f); Bar = FMath::Lerp(Bar, bRuns ? FMath::Clamp(YawRate / FMath::Max(2.f, FMath::Abs(Speed)), -.5f, .5f) : 0.f, .2f); Foot = FMath::Abs(Speed) < 1.1f ? 1.f : 0.f; SpinF += Speed / WheelRadius * Dt; SpinB += Speed / WheelRadius * Dt; Gearbox(Dt, bRuns); Pose(Dt);
+}
+
+// ------------------------------------------------------------------ in the back of a truck, as it was: rolled in from behind, and out again
+bool ADHBike::Room(ADHCar* V, FTransform& At) const
+{
+	if (!V || V == this || V->IsBike() || V->Kind == TEXT("basebus")) return false; const TSharedPtr<FJsonObject> C = Data(V->Kind); if (!C) return false; const TArray<TSharedPtr<FJsonValue>>* A = nullptr; const bool bBed = C->TryGetArrayField(TEXT("bed"), A); double Hw, Floor, Z0, Z1;
+	if (bBed) { Z0 = (*A)[0]->AsNumber(); Z1 = (*A)[1]->AsNumber(); Hw = (*A)[2]->AsNumber(); Floor = (*A)[3]->AsNumber(); }
+	else
+	{
+		bool bLid = false; C->TryGetBoolField(TEXT("lid"), bLid); if (bLid || !C->TryGetArrayField(TEXT("hold"), A)) return false; Hw = (*A)[0]->AsNumber(); Floor = (*A)[1]->AsNumber(); Z0 = (*A)[2]->AsNumber(); Z1 = (*A)[3]->AsNumber();
+		const TArray<TSharedPtr<FJsonValue>>* G = nullptr; const double High = C->TryGetArrayField(TEXT("cargo"), G) ? (*G)[4]->AsNumber() - Floor - .12 : (V->Size.Z - Floor) * .8; if (High < 1.05) return false;
+	}
+	if (Hw < .42) return false; TArray<FVector> There; for (TActorIterator<ADHBike> It(GetWorld()); It; ++It) if (It->Aboard == V && *It != this) There.Add(It->Stood.GetLocation()); const double Len = Z1 - Z0, L = Size.X; auto Put = [&](double X, double Z, double Turned) { const FQuat Q(FVector::ZAxisVector, Turned); return FTransform(Q, V->Spot(FVector(X, Floor + .02, Z)) + FVector(0., 0., HullZ())); };
+	if (Len >= L - .55) { const int32 N = Hw > .72 ? 2 : 1, Rows = FMath::Max(1, int32((Len + .3) / 2.25)); for (int32 R = 0; R < Rows; R++) for (int32 I = 0; I < N; I++) { At = Put((I - (N - 1) * .5) * .82, FMath::Min(Z0 + L * .5 + .05 + R * 2.25, Z1 + .35 - L * .5), 0.); if (!There.ContainsByPredicate([&](const FVector& P) { return FVector::Dist(P, At.GetLocation()) < 60.; })) return true; } return false; }
+	/* a short bed, the wrecker's for one: it stands across it from corner to corner */ if (!bBed || There.Num() || Len < 1.4) return false; At = Put(0., (Z0 + Z1) * .5 + .06, -FMath::Atan2(FMath::Min(Hw - .22, .5) * 2., Len)); return true;
+}
+
+ADHCar* ADHBike::TruckAhead() const
+{
+	if (bFallen || Aboard || bHitched || bPuppet) return nullptr; ADHCar* Best = nullptr; double Near = 1e9; for (TActorIterator<ADHCar> It(GetWorld()); It; ++It)
+	{
+		ADHCar* V = *It; if (V == this || V->IsBike() || V->Sitter || V->bPlayer || V->bStill || V->bPuppet || V->bHitched || V->GetVelocity().Size() > 50.) continue; const FVector P = V->GetActorTransform().InverseTransformPositionNoScale(GetActorLocation()) * .01; const double X = FMath::Abs(P.Y), Z = -P.X, H = V->Size.X * .5; if (FMath::Abs(P.Z) > 1.6) continue;
+		const TSharedPtr<FJsonObject> C = Data(V->Kind); const bool bBed = C && C->HasField(TEXT("bed")); if (!(X < 1.5 && Z > H - .3 && Z < H + 3.2) && !(bBed && X < V->Size.Y + 1.7 && Z > .2 && Z < H + 1.)) continue; FTransform At; if (P.Size2D() < Near && Room(V, At)) { Near = P.Size2D(); Best = V; }
+	}
+	return Best;
+}
+
+void ADHBike::RollIn(ADHCar* V)
+{
+	FTransform At; if (!Room(V, At)) return; ADHCity* C = ADHCity::Get(this); if (C) if (ADHNick* N = C->Nick()) if (N->Car == this) N->GetOut(true); if (Laden && IsValid(Laden)) { ADHPerson* L = Laden; Laden = nullptr; L->LayDown(GetActorLocation() + FVector(0, 0, 40.)); }
+	Stood = At; Aboard = V; bIn = true; Rolled = 0.f; bKeep = true; bLightsOn = false; SetHitched(true); RolledFrom = GetActorTransform().GetRelativeTransform(V->GetActorTransform()); RolledFrom.SetScale3D(FVector(1.)); AttachToComponent(V->Hull, FAttachmentTransformRules::KeepWorldTransform); if (C) C->Sound(TEXT("clank"), GetActorLocation(), .5f, .6f);
+}
+
+void ADHBike::RollOut()
+{
+	ADHCar* V = Aboard; Aboard = nullptr; bIn = false; Rolled = 0.f; DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); FVector G = GetActorLocation(); FQuat Q = FRotator(0., GetActorRotation().Yaw, 0.).Quaternion();
+	if (IsValid(V)) { Q = FRotator(0., V->GetActorRotation().Yaw, 0.).Quaternion(); const double Back = V->Size.X * .5 + Size.X * .5 + .25; const FVector Tries[] = { FVector(0., .4, Back + (V->Kind == TEXT("tow") ? .7 : 0.)), FVector(V->Size.Y + .8, .4, 1.), FVector(-V->Size.Y - .8, .4, 1.) }; G = V->OnGround(Tries[0]); for (const FVector& T : Tries) { const FVector P = V->OnGround(T); FCollisionQueryParams Qp(SCENE_QUERY_STAT(DHBikeOut), false, this); Qp.AddIgnoredActor(V); if (!GetWorld()->OverlapBlockingTestByChannel(P + FVector(0, 0, 50.), Q, ECC_Vehicle, FCollisionShape::MakeBox(FVector(Size.X * 45., 25., 25.)), Qp)) { G = P; break; } } }
+	FHitResult H; if (GetWorld()->LineTraceSingleByObjectType(H, G + FVector(0, 0, 80.), G - FVector(0, 0, 400.), FCollisionObjectQueryParams(ECC_WorldStatic))) G = H.ImpactPoint; SetGround(G + FVector(0, 0, 4.), Q); SetHitched(false); Hull->SetPhysicsLinearVelocity(FVector(0)); Hull->SetPhysicsAngularVelocityInRadians(FVector(0)); LastV = FVector(0); Lean = Alone = 0.f; if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("clank"), G, .5f, .7f);
+}
+
+/** Up a plank, then along the floor, and there it stays: it hangs on the truck, so it goes exactly where that goes. */
+void ADHBike::Riding_(float Dt)
+{
+	if (!IsValid(Aboard)) { RollOut(); return; } Speed = YawRate = 0.f; Foot = Bar = Lean = 0.f; if (Rolled < 1.f)
+	{
+		Rolled = FMath::Min(1.f, Rolled + Dt / 1.1f); FTransform T; T.Blend(RolledFrom, Stood, FMath::SmoothStep(0.f, 1.f, Rolled)); FVector P = T.GetLocation(); P.Z = FMath::Lerp(RolledFrom.GetLocation().Z, Stood.GetLocation().Z, double(FMath::SmoothStep(.1f, .6f, Rolled))) + FMath::Sin(Rolled * PI) * 6.; if (Rolled >= 1.f) { T = Stood; P = Stood.GetLocation(); if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("clank"), GetActorLocation(), .4f, .8f); }
+		SetActorRelativeLocation(P); SetActorRelativeRotation(T.GetRotation()); SpinF += Dt * 5.f; SpinB += Dt * 5.f;
+	}
+	Pose(Dt);
+}
+
+void ADHBike::Offers(ADHNick* N, TArray<FDHOffer>& E, TArray<FDHOffer>& F)
+{
+	const FVector Me = N->Where(); if (ADHBike* B = Cast<ADHBike>(N->Car.Get())) { if (FMath::Abs(B->Speed) < 1.5f) if (ADHCar* V = B->TruckAhead()) F.Add({ V->Kind == TEXT("tow") ? TEXT("Put it on the truck") : TEXT("Roll it in the back"), 0.f, -4., [B, V] { B->RollIn(V); } }); return; } if (N->Car) return;
+	for (TActorIterator<ADHBike> It(N->GetWorld()); It; ++It)
+	{
+		ADHBike* B = *It; if (FVector::Dist(B->GetActorLocation(), Me) > 1200.) continue;
+		if (B->Aboard) { const ADHCar* V = B->Aboard; if (B->Rolled < 1.f || V->GetVelocity().Size() > 50.) continue; const FVector P = V->GetActorTransform().InverseTransformPositionNoScale(Me) * .01; const double X = FMath::Abs(P.Y), Z = -P.X, H = V->Size.X * .5; const TSharedPtr<FJsonObject> C = Data(V->Kind); if (FMath::Abs(P.Z) < 1.8 && ((X < 1.3 && Z > H - .2 && Z < H + 2.2) || (C && C->HasField(TEXT("bed")) && FVector::Dist2D(B->GetActorLocation(), Me) < 230.))) { F.Add({ TEXT("Roll the motorcycle out"), 0.f, -3., [B] { B->RollOut(); } }); return; } }
+		else if ((B->bStolen || B->bMine) && !B->Sitter && FVector::Dist(B->GetActorLocation(), Me) < 230.) if (ADHCar* V = B->TruckAhead()) { F.Add({ V->Kind == TEXT("tow") ? TEXT("Put the motorcycle on the truck") : TEXT("Roll the motorcycle in the back"), .3f, -3., [B, V] { B->RollIn(V); } }); return; }
+	}
 }
 
 void ADHBike::Gearbox(float Dt, bool bOn)

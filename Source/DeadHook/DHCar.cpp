@@ -127,8 +127,9 @@ void ADHCar::PoliceKit()
 	}
 }
 
-void ADHCar::SetGround(const FVector& G, const FQuat& Q) { SetActorLocationAndRotation(G + Q.RotateVector(FVector(0., 0., HullZ())), Q, false, nullptr, ETeleportType::TeleportPhysics); }
+void ADHCar::SetGround(const FVector& G, const FQuat& Q, bool bOn) { SetActorLocationAndRotation(G + Q.RotateVector(FVector(0., 0., HullZ())), Q, false, nullptr, bOn ? ETeleportType::None : ETeleportType::TeleportPhysics); }
 void ADHCar::Freeze(bool bOn) { Hull->SetSimulatePhysics(!bOn); if (!bOn) { Hull->SetMassOverrideInKg(NAME_None, Mass, true); Settle(); Hull->WakeAllRigidBodies(); Idle = 0; LastV = FVector(0); } }
+void ADHCar::Anchor(bool bOn) { if (bOn == bAnchored) return; bAnchored = bOn; bAdrift = false; Freeze(bOn); if (bOn) { Speed = 0.f; Throttle = Steer = 0.f; } }
 void ADHCar::SetHitched(bool bOn)
 {
 	bHitched = bOn; Freeze(bOn); for (UBoxComponent* B : { Hull.Get(), Cabin.Get() }) B->SetCollisionResponseToChannel(ECC_PhysicsBody, bOn ? ECR_Ignore : ECR_Block); Throttle = Brake = Steer = 0.f; bHandbrake = false;
@@ -184,8 +185,8 @@ void ADHCar::Wheel(FDHMoves& M)
 void ADHCar::Tick(float Dt)
 {
 	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .002f, .04f);
-	if (bStill) { Clock += Dt; Sounds(Dt); LastV = FVector(0); if (bDriven) Lamps(Brake); return; }
-	if (!bHitched) if (ADHTown* T = ADHTown::Get(this)) { const bool bGround = T->Loaded(GetActorLocation()); if (bGround == bAdrift) { bAdrift = !bGround; Freeze(bAdrift); } if (bAdrift) return; } // no street there yet: wait for it
+	if (bStill || bAnchored) { Clock += Dt; Sounds(Dt); LastV = FVector(0); if (bDriven) Lamps(Brake); return; }
+	if (!bHitched && !bAnchored) if (ADHTown* T = ADHTown::Get(this)) { const bool bGround = T->Carries(GetActorLocation(), this); if (bGround == bAdrift) { bAdrift = !bGround; Freeze(bAdrift); } if (bAdrift) return; } // no street there yet: wait for it
 	Clock += Dt; Sounds(Dt); if (bPlayer || Blades.Num()) Wipe(Dt); if (bPlayer && !IsBike()) if (ADHCity* Cy = ADHCity::Get(this)) if (ADHNick* Nk = Cy->Nick()) if (Nk->Car == this) Wheel(Nk->Moving());
 	if (BarMats.Num() == 2) { const float P = FMath::Fmod(Clock * 2.6f, 1.f); for (int32 I = 0; I < 2; I++) { const bool bLit = bSiren && (I ? P > .5f : P < .5f) && FMath::Fmod(P * 6.f, 1.f) < .62f; BarMats[I]->SetScalarParameterValue(TEXT("glow"), bLit ? 45.f : .15f); BarLights[I]->SetVisibility(bLit); BarLights[I]->SetIntensity(75.f); } }
 	if (bHitched) return;

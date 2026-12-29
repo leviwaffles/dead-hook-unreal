@@ -55,10 +55,15 @@ def wire(b, x, mask=False):
     b.m.set_editor_property('tangent_space_normal', False)
     b.out(x, '', MP.MP_BASE_COLOR); b.out(x, 'Rough', MP.MP_ROUGHNESS); b.out(x, 'Metal', MP.MP_METALLIC); b.out(x, 'AO', MP.MP_AMBIENT_OCCLUSION); b.out(x, 'Nrm', MP.MP_NORMAL)
     if mask: b.m.set_editor_property('blend_mode', U.BlendMode.BLEND_MASKED); b.out(x, 'Mask', MP.MP_OPACITY_MASK)
-def surface():
-    b = B('M_Surface'); i = dict(TC=b.tex('t_c', 'T_brickRed_c'), TN=b.tex('t_n', 'T_brickRed_n'), TR=b.tex('t_r', 'T_brickRed_r'), TG=b.tex('t_grime', 'T_smudge_c'), **b.world())
+def surface(along=False):
+    b = B('M_SurfaceAlong' if along else 'M_Surface'); i = dict(TC=b.tex('t_c', 'T_brickRed_c'), TN=b.tex('t_n', 'T_brickRed_n'), TR=b.tex('t_r', 'T_brickRed_r'), TG=b.tex('t_grime', 'T_smudge_c'), **b.world())
     i.update(Scale=b.f('scale', 2.), Tint=b.c('tint', (1, 1, 1)), Desat=b.f('desat', 0.), NormalPower=b.f('normal_power', 1.), RoughMul=b.f('rough_mul', 1.), Metalness=b.f('metal', 0.), Grime=b.f('grime', .6), Expose=b.f('expose', 1.), **b.rain())
-    wire(b, b.custom('FDhOut o = DhSurface(TC, TCSampler, TN, TNSampler, TR, TRSampler, TG, TGSampler, W, DX, DY, N, VCol.rgb, CamDist * .01, T, Scale, Tint.rgb, Desat, NormalPower, RoughMul, Metalness, Grime, Expose, Wet, Rain); ' + GIVE, i, OUTS)); w = b.e(U.MaterialExpressionMultiply); MEL.connect_material_expressions(b.e(U.MaterialExpressionVertexNormalWS), '', w, 'A'); MEL.connect_material_expressions(b.f('push', 0.), '', w, 'B'); b.out(w, '', MP.MP_WORLD_POSITION_OFFSET); return b.done(SOLID)
+    if along:  # laid by the thing itself, so that it goes along when the thing moves; the relief is turned back into the world
+        t = b.e(U.MaterialExpressionTransformPosition, transform_source_type=U.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD, transform_type=U.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL); MEL.connect_material_expressions(b.e(U.MaterialExpressionWorldPosition), '', t, ''); w0 = b.flat(t); MEL.connect_material_expressions(w0, '', i['DX'], ''); MEL.connect_material_expressions(w0, '', i['DY'], '')
+        ln = b.e(U.MaterialExpressionTransform, transform_source_type=U.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, transform_type=U.MaterialVectorCoordTransform.TRANSFORM_LOCAL); MEL.connect_material_expressions(b.e(U.MaterialExpressionVertexNormalWS), '', ln, ''); i['W'] = w0; i['N'] = ln
+    wire(b, b.custom('FDhOut o = DhSurface(TC, TCSampler, TN, TNSampler, TR, TRSampler, TG, TGSampler, W, DX, DY, N, VCol.rgb, CamDist * .01, T, Scale, Tint.rgb, Desat, NormalPower, RoughMul, Metalness, Grime, Expose, Wet, Rain); ' + GIVE, i, OUTS)); w = b.e(U.MaterialExpressionMultiply); MEL.connect_material_expressions(b.e(U.MaterialExpressionVertexNormalWS), '', w, 'A'); MEL.connect_material_expressions(b.f('push', 0.), '', w, 'B'); b.out(w, '', MP.MP_WORLD_POSITION_OFFSET)
+    if along: x = MEL.get_material_property_input_node(b.m, MP.MP_NORMAL); t = b.e(U.MaterialExpressionTransform, transform_source_type=U.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, transform_type=U.MaterialVectorCoordTransform.TRANSFORM_WORLD); MEL.connect_material_expressions(x, 'Nrm', t, ''); b.out(t, '', MP.MP_NORMAL)
+    return b.done(SOLID)
 def ground(paint):
     b = B('M_RoadPaint' if paint else 'M_Road'); i = dict(TC=b.tex('t_c', 'T_asphalt_c'), TN=b.tex('t_n', 'T_asphalt_n'), TR=b.tex('t_r', 'T_asphalt_r'), TC2=b.tex('t2_c', 'T_asphaltWorn_c'), TN2=b.tex('t2_n', 'T_asphaltWorn_n'), TG=b.tex('t_grime', 'T_smudge_c'), **b.world())
     i.update(PaintColor=b.c('paint_color', (.52, .49, .39)), **b.rain())
@@ -117,7 +122,7 @@ def cloth(cut=False):
 def decal():
     b = B('M_Decal'); b.m.set_editor_property('material_domain', U.MaterialDomain.MD_DEFERRED_DECAL); b.m.set_editor_property('blend_mode', U.BlendMode.BLEND_TRANSLUCENT); t = b.tsam('t_c', 'T_leak_0')
     x = b.custom('Op = Tex.a * Tint.a; return Tex.rgb * Tint.rgb;', dict(Tex=(t, 'RGBA'), Tint=(b.c('tint', (1, 1, 1, 1)), 'RGBA')), [('Op', F1)]); b.out(x, '', MP.MP_BASE_COLOR); b.out(x, 'Op', MP.MP_OPACITY); b.out(b.f('rough', .55), '', MP.MP_ROUGHNESS); return b.done()
-M = {'surface': surface, 'road': lambda: ground(0), 'paint': lambda: ground(1), 'window': window, 'panes': panes, 'std': lambda: std('solid'), 'mask': lambda: std('mask'), 'clear': lambda: std('clear'), 'decal': decal, 'carpaint': carpaint, 'rain': rain, 'cloth': cloth, 'clothcut': lambda: cloth(True), 'carpart': carpart, 'carglass': lambda: carpart('glass')}
+M = {'surface': surface, 'along': lambda: surface(True), 'road': lambda: ground(0), 'paint': lambda: ground(1), 'window': window, 'panes': panes, 'std': lambda: std('solid'), 'mask': lambda: std('mask'), 'clear': lambda: std('clear'), 'decal': decal, 'carpaint': carpaint, 'rain': rain, 'cloth': cloth, 'clothcut': lambda: cloth(True), 'carpart': carpart, 'carglass': lambda: carpart('glass')}
 made = {k: f() for k, f in M.items() if not only or k in only}
 path = {'surface': 'M_Surface', 'road': 'M_Road', 'paint': 'M_RoadPaint', 'window': 'M_Window', 'std': 'M_Std', 'mask': 'M_StdMask', 'clear': 'M_StdClear', 'decal': 'M_Decal'}
 DEEP = 'deep' in only; CITY = DEEP or 'city' in only; P = json.load(open(D + ('deep_mats.json' if DEEP else 'city_mats.json' if CITY else 'place.json'))); n = 0
