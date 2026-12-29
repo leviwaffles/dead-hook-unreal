@@ -59,7 +59,7 @@ public:
 	/** The gear on its back, for the tow truck. */
 	UPROPERTY() TObjectPtr<class UDHTow> Gear;
 	/** Whoever sits at the wheel and isn't the player. */
-	UPROPERTY() TObjectPtr<class ADHPerson> Sitter; UPROPERTY() TArray<TObjectPtr<class ADHPerson>> Riders; float Hp = 100.f, Toughness = 1.f; FString Title, Plate, StoryId; bool bLocked = true, bKeep = false, bMine = false, bHot = false, bAlarm = false; float Alarm = 0.f; int32 Room() const { return Kind == TEXT("tow") || IsBike() ? 0 : Mass > 2100.f ? 12 : 5; } FVector Trunk() const { return OnGround(FVector(0., .7, Size.X * .5 + .35)); }
+	UPROPERTY() TObjectPtr<class ADHPerson> Sitter; UPROPERTY() TArray<TObjectPtr<class ADHPerson>> Riders; float Hp = 100.f, Toughness = 1.f; FString Title, Plate, StoryId; /** For Danny: hands off, repaired or painted, pieces off it. */ bool bMarked = false, bDone = false; int32 Gone = 0; bool bLocked = true, bKeep = false, bMine = false, bHot = false, bAlarm = false; float Alarm = 0.f; int32 Room() const { return Kind == TEXT("tow") || IsBike() ? 0 : Mass > 2100.f ? 12 : 5; } FVector Trunk() const { return OnGround(FVector(0., .7, Size.X * .5 + .35)); }
 	static int32 PayOf(const FString& What); static FString NameOf(const FString& What);
 	/** On the network: its number, whether another PC works it out, whether it is somebody's own; and the place it was parked in. */
 	uint32 Net = 0, ParkId = 0; bool bPuppet = false, bTheirs = false; FVector ParkedAt = FVector(0);

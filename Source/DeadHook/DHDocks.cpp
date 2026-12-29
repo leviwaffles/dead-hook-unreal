@@ -60,6 +60,7 @@ TArray<FString> ADHDocks::Wants() const
 {
 	static const TCHAR* L[] = { TEXT("luxury"), TEXT("sports"), TEXT("muscle"), TEXT("roadster"), TEXT("exec"), TEXT("gt"), TEXT("turbo"), TEXT("personal"), TEXT("euro"), TEXT("wagon") }; FRandomStream R(K(TEXT("no")) * 911 + 17); TArray<FString> W; while (W.Num() < 3) W.AddUnique(L[R.RandRange(0, UE_ARRAY_COUNT(L) - 1)]); return W;
 }
+void ADHDocks::Stacked() { Rented->ShowCars(S()->Shipment); }
 bool ADHDocks::InPort() const { return bLent || S()->Times.FindRef(TEXT("dock_clock")) > 0.f; }
 bool ADHDocks::Allowed() const { ADHNick* N = C()->Nick(); return bLent || K(TEXT("entry")) == K(TEXT("no")) + 1 || (N && N->bBlue); }
 int32 ADHDocks::Value(const FString& Kind, float Hp) const { const ADHCar* D = GetDefault<ADHCar>(); (void)D; const int32 Pay = ADHCar::PayOf(Kind); return FMath::RoundToInt(Pay * .35f * 1.6f * (1.f - .75f * S()->Times.FindRef(TEXT("dock_stale"))) * FMath::Clamp(Hp / 100.f, .1f, 1.f) * (Wants().Contains(Kind) ? 1.9f : 1.f) / 10.f) * 10; }

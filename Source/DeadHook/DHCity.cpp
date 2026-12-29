@@ -1,4 +1,5 @@
 #include "DHCity.h"
+#include "DHDanny.h"
 #include "DHDeep.h"
 #include "DHBadge.h"
 #include "DHNet.h"
@@ -240,6 +241,6 @@ void ADHCity::Law(float Dt)
 void ADHCity::Busted(bool bHosp)
 {
 	ADHNick* N = Nick(); UDHState* St = UDHState::Get(this); ADHStory* Sy = ADHStory::Get(this); const bool bHurt = bHospital; bHospital = false; N->Hp = 100.f; if (Sy && Sy->Night > 0 && Sy->Phase == ADHStory::Play) { Heat = 0.f; Wanted = 0; Sy->Lose(bHurt ? TEXT("NICK IS IN THE HOSPITAL") : TEXT("NICK IS IN JAIL")); return; } if (Sy && Sy->Busy()) Sy->Quit(TEXT("The job is off")); if (St) St->Earn(-FMath::Min(St->Cash, bHurt ? 200 : 150)); if (N->Carrying()) N->DropIt(); Heat = 0.f; Wanted = 0; Caught = 0.f; bSeen = false; if (Truck && Truck->Gear && Truck->Gear->Load) Truck->Gear->Release(); if (N->Car) { N->Car->Hull->SetPhysicsLinearVelocity(FVector(0)); N->Car->Speed = 0.f; N->GetOut(true); }
-	N->SetActorLocation(FVector(1300., -1700., 100.), false, nullptr, ETeleportType::TeleportPhysics); if (Truck) { Truck->Hull->SetPhysicsLinearVelocity(FVector(0)); Truck->Hull->SetPhysicsAngularVelocityInRadians(FVector(0)); Truck->Place(FVector(1800., -1700., 5.), FVector(0, -1, 0)); }
+	UDHDanny* Dn = UDHDanny::Get(this); if (Dn) Dn->Over(); if (Dn && Dn->Home(N)) Tell(bHurt ? TEXT("You come to in the bus. $200 lighter") : TEXT("They let you go. Back at the bus, $150 lighter"), 5.f); else N->SetActorLocation(FVector(1300., -1700., 100.), false, nullptr, ETeleportType::TeleportPhysics); if (Truck && !(Dn && Dn->Base())) { Truck->Hull->SetPhysicsLinearVelocity(FVector(0)); Truck->Hull->SetPhysicsAngularVelocityInRadians(FVector(0)); Truck->Place(FVector(1800., -1700., 5.), FVector(0, -1, 0)); }
 	for (int32 I = Drivers.Num() - 1; I >= 0; I--) if (Drivers[I].bUnit) { Remove(Drivers[I].Car.Get()); Drivers.RemoveAt(I); } for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) if (It->bCop) It->Destroy();
 }
