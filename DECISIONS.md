@@ -91,3 +91,4 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - **Danny's way** (`DHWay`) is the original's `wayfinder.gd`; it knows slopes and won't step where there is no ground. Only after two tries is he put past what he is caught in.
 - **Ransom at the bus**: Danny walks people out one after the other, whether the player is inside, near, or gone.
 - **Manholes** can be used without the bus. Covers over the rails lead straight down; any other one leads through a drain to the nearest.
+- **From a car into the bus**: Danny, when he is with the bus or along, empties any car that is left standing within 20 m of it, one person at a time. He lets go of it the moment somebody gets in. F behind the car still moves everybody at once.
