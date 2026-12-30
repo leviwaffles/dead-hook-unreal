@@ -92,3 +92,4 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - **Ransom at the bus**: Danny walks people out one after the other, whether the player is inside, near, or gone.
 - **Manholes** can be used without the bus. Covers over the rails lead straight down; any other one leads through a drain to the nearest.
 - **From a car into the bus**: Danny, when he is with the bus or along, empties any car that is left standing within 20 m of it, one person at a time. He lets go of it the moment somebody gets in. F behind the car still moves everybody at once.
+- **The hole in the subway wall** for the passage is walled up (`C_E0002`, set "plug") until the passage is dug; before, you could see out of the world through it.
