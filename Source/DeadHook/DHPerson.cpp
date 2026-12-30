@@ -1,4 +1,5 @@
 #include "DHPerson.h"
+#include "Dom/JsonObject.h"
 #include "DHGrab.h"
 #include "DHArms.h"
 #include "Components/StaticMeshComponent.h"
@@ -93,12 +94,24 @@ void ADHPerson::Take(const FString& Blow, const FVector& Way, bool bHeavy)
 }
 void ADHPerson::Pick(USceneComponent* By)
 {
-	if (bPuppet) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Claim(this); const bool bWasIn = Mood == Stowed; Mood = Held; if (IsValid(LiesIn) && LiesIn->Laden == this) LiesIn->Laden = nullptr; LiesIn = nullptr; USkeletalMeshComponent* M = GetMesh(); if (!bWasIn) { M->SetSimulatePhysics(false); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepWorldTransform); M->SetRelativeLocationAndRotation(FVector(0, 0, -91.), FRotator(0., -90., 0.)); } SetActorHiddenInGame(false);
+	if (bPuppet) if (UDHNet* Nt = UDHNet::Get(this)) Nt->Claim(this); const bool bWasIn = Mood == Stowed; Mood = Held; Seat = 0; Moves.SeatOff = FVector(0); if (IsValid(LiesIn) && LiesIn->Laden == this) LiesIn->Laden = nullptr; LiesIn = nullptr; USkeletalMeshComponent* M = GetMesh(); if (!bWasIn) { M->SetSimulatePhysics(false); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepWorldTransform); M->SetRelativeLocationAndRotation(FVector(0, 0, -91.), FRotator(0., -90., 0.)); } SetActorHiddenInGame(false);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); GetCharacterMovement()->DisableMovement(); /* or the two of them push each other across the street */
 	Moves.Limp = 1.35f; AttachToComponent(By, FAttachmentTransformRules::SnapToTargetNotIncludingScale); SetActorRelativeLocation(FVector(6., 22., 52.)); SetActorRelativeRotation(FRotator(-8., 180., 0.));
 }
 void ADHPerson::LayDown(const FVector& At) { if (IsValid(LiesIn) && LiesIn->Laden == this) LiesIn->Laden = nullptr; DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); LiesIn = nullptr; SetActorHiddenInGame(false); FVector Q = At; FHitResult H; if (GetWorld()->LineTraceSingleByObjectType(H, At + FVector(0, 0, 70.), At - FVector(0, 0, 120.), FCollisionObjectQueryParams(ECC_WorldStatic)) && H.ImpactNormal.Z > .5) Q.Z = FMath::Max(Q.Z, H.ImpactPoint.Z + 97.); SetActorLocationAndRotation(Q, FRotator(0., GetActorRotation().Yaw, 0.), false, nullptr, ETeleportType::TeleportPhysics); Moves.Limp = 0.f; const float D = DownFor; Mood = Wait; KnockDown(FVector(0), bDeadNow); DownFor = D; bKeep = true; }
-void ADHPerson::Stow(ADHCar* C) { if (Mood != Held) Pick(C->GetRootComponent()); Mood = Stowed; bLoaded = true; LiesIn = C; if (ADHBike* B = Cast<ADHBike>(C)) { B->Laden = this; Moves.Limp = 1.45f; const FTransform X = B->Across(); AttachToComponent(B->SeatOn(), FAttachmentTransformRules::SnapToTargetNotIncludingScale); SetActorRelativeLocation(X.GetLocation() + FVector(0., 0., 91. - 44.) + X.GetRotation().RotateVector(FVector(-16., 0., 0.))); SetActorRelativeRotation(X.GetRotation()); SetActorHiddenInGame(false); return; } AttachToComponent(C->GetRootComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale); SetActorHiddenInGame(true); }
+/** Where he lies in it: out in the open on a truck, two on the back seat of a car, everybody else in the trunk, out of sight. Seat says which: 2 and 3 the back seat, -10 and down the bed, -1 the trunk. */
+static void Lodge(ADHPerson* P, ADHCar* C, FDHMoves& Mv)
+{
+	TSet<int32> Used; for (TActorIterator<ADHPerson> It(P->GetWorld()); It; ++It) if (*It != P && ((It->Mood == ADHPerson::Stowed && It->LiesIn == C) || (It->Mood == ADHPerson::Ride && It->Car == C))) Used.Add(It->Seat); const TSharedPtr<FJsonObject> D = ADHCar::Data(C->Kind); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; const auto Rl = FAttachmentTransformRules::SnapToTargetNotIncludingScale;
+	if (D && D->TryGetArrayField(TEXT("bed"), A) && A->Num() > 3)
+	{
+		const double Z0 = (*A)[0]->AsNumber(), Z1 = (*A)[1]->AsNumber(), Hw = (*A)[2]->AsNumber(), Fl = (*A)[3]->AsNumber(), Lg = Z1 - Z0; const bool bAcross = Hw * 2. > Lg; const double Al = bAcross ? Hw * 2. : Lg, Wd = bAcross ? Lg : Hw * 2.; const int32 Rows = FMath::Max(1, int32(Al / 1.8)), Cols = FMath::Max(1, int32((Wd + .04) / .52)); int32 I = 0; while (Used.Contains(-10 - I)) I++; P->Seat = -10 - I; const int32 K = I % (Rows * Cols), Up = I / (Rows * Cols), Cl = K % Cols, Rw = K / Cols; const double V = ((Cl + .5) / Cols - .5) * Wd, U = ((Rw + .5) / Rows - .5) * Al;
+		P->AttachToComponent(C->SeatOn(), Rl); P->SetActorRelativeLocation(C->Spot(bAcross ? FVector(U, Fl + .15 + Up * .25, (Z0 + Z1) * .5 + V) : FVector(V, Fl + .15 + Up * .25, (Z0 + Z1) * .5 + U))); const double Tn = !bAcross && Lg < 1.8 ? .22 : (I % 3 - 1) * .05; const FVector Hd = bAcross ? FVector(Tn, I & 1 ? -1. : 1., 0.) : FVector(1., Tn, 0.); P->SetActorRelativeRotation(FRotationMatrix::MakeFromXZ(FVector(0, 0, 1), Hd.GetSafeNormal()).Rotator()); Mv.Limp = .06f; P->SetActorHiddenInGame(false); return;
+	}
+	if (D && D->TryGetArrayField(TEXT("bench"), A) && C->Kind != TEXT("basebus")) for (int32 I : { 3, 2 }) if (!Used.Contains(I)) { P->Seat = I; P->AttachToComponent(C->SeatOn(), Rl); P->SetActorRelativeLocation(C->SeatAt(I)); P->SetActorRelativeRotation(FRotator::ZeroRotator); Mv.Limp = .42f; P->SetActorHiddenInGame(false); return; }
+	P->AttachToComponent(C->GetRootComponent(), Rl); P->SetActorHiddenInGame(true);
+}
+void ADHPerson::Stow(ADHCar* C) { if (Mood != Held) Pick(C->GetRootComponent()); Mood = Stowed; bLoaded = true; LiesIn = C; if (ADHBike* B = Cast<ADHBike>(C)) { B->Laden = this; Moves.Limp = 1.45f; const FTransform X = B->Across(); AttachToComponent(B->SeatOn(), FAttachmentTransformRules::SnapToTargetNotIncludingScale); SetActorRelativeLocation(X.GetLocation() + FVector(0., 0., 91. - 44.) + X.GetRotation().RotateVector(FVector(-16., 0., 0.))); SetActorRelativeRotation(X.GetRotation()); SetActorHiddenInGame(false); return; } Seat = -1; Lodge(this, C, Moves); }
 void ADHPerson::WakeUp(const FVector& At)
 {
 	USkeletalMeshComponent* M = GetMesh(); DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); M->SetSimulatePhysics(false); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepWorldTransform); M->SetRelativeLocationAndRotation(FVector(0, 0, -91.), FRotator(0., -90., 0.)); SetActorHiddenInGame(false); LiesIn = nullptr; Moves.Limp = 0.f; Hp = 60.f; DownFor = 0.f; bDeadNow = false; SetActorLocationAndRotation(At + FVector(0, 0, 95.), FRotator(0., GetActorRotation().Yaw, 0.)); GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); SetActorEnableCollision(true); GetCharacterMovement()->SetMovementMode(MOVE_Falling); Mood = Wait;
@@ -142,7 +155,7 @@ void ADHPerson::Tick(float Dt)
 	{
 		DownFor += Dt; if (bShaken && !bDeadNow && !bPuppet && !bTied && DownFor > 3.6f && GetMesh()->GetPhysicsLinearVelocity().Size() < 60.) { bShaken = false; FVector At = Lying(); FHitResult H; if (GetWorld()->LineTraceSingleByObjectType(H, At + FVector(0, 0, 60.), At - FVector(0, 0, 200.), FCollisionObjectQueryParams(ECC_WorldStatic))) At = H.ImpactPoint; WakeUp(At); if (bCop) Mood = Chase; else if (!bKeep) { City->Nearest(this); Mood = Walk; ADHNick* N = City->Nick(); if (N && Throat == 0 && !bWoman && FVector::Dist(N->Where(), At) < 1800.) Attack(N); else Scare(N ? N->Where() : At, 9.f); } } return;
 	}
-	if (Mood == Stowed) { if (LiesIn && LiesIn->IsBike()) Moves.Step(GetMesh(), Dt, 0.f, true); return; } if (Mood == Held) { Moves.Step(GetMesh(), Dt, 0.f, true); return; }
+	if (Mood == Stowed) { if (!LiesIn) return; if (LiesIn->IsBike()) Moves.Step(GetMesh(), Dt, 0.f, true); else if (Seat >= 2) { Moves.Step(GetMesh(), Dt, 0.f, true); LiesIn->Nestle(this, GetMesh(), Seat, Moves, Dt); } else if (Seat <= -10) Moves.Step(GetMesh(), Dt, 0.f, false); return; } if (Mood == Held) { Moves.Step(GetMesh(), Dt, 0.f, true); return; }
 	if (Mood == Grabbed) { Moves.Step(GetMesh(), Dt, Remote, false); return; }
 	if (Moves.Step(GetMesh(), Dt, Mood == EMood::Ride ? 0.f : Remote > 0.f ? Remote : float(GetVelocity().Size2D()) * .01f, Mood == EMood::Ride || bSitting) && Mood == Fight && Foe.IsValid())
 	{
@@ -154,8 +167,8 @@ void ADHPerson::Tick(float Dt)
 	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) // is a car about to hit, or hitting?
 	{
 		if ((bPuppet && !It->bPlayer) || (It->bPuppet && !bPuppet)) continue; const FVector V = It->GetVelocity(); if (V.SizeSquared2D() < 250. * 250. || *It == Car) continue; const FVector D = P - It->GetActorLocation(); if (D.SizeSquared2D() > 1500. * 1500. || FMath::Abs(D.Z) > 250.) continue;
-		const FVector L = It->GetActorTransform().InverseTransformPositionNoScale(P); if (FMath::Abs(L.X) < It->Size.X * 50. + 25. && FMath::Abs(L.Y) < It->Size.Y * 100. + 22.) { const float S = V.Size() * .01f; City->Struck(this, *It, S); KnockDown(V * .85 + FVector(0, 0, 160. + S * 14.), S > 11.f); return; }
-		const FVector N = V.GetSafeNormal2D(); const double Ahead = D | N, Off = FMath::Abs(D.X * N.Y - D.Y * N.X); if (Ahead > 0. && Ahead < V.Size2D() * 1.1 && Off < 190. && !bCop) { Mood = Flee; Fear = FMath::Max(Fear, 1.2f); Danger = P - (D - N * Ahead).GetSafeNormal2D() * 300.; }
+		const FVector L = It->GetActorTransform().InverseTransformPositionNoScale(P); if (FMath::Abs(L.X) < It->Size.X * 50. + 50. && FMath::Abs(L.Y) < It->Size.Y * 100. + 22.) { const float S = V.Size() * .01f; City->Struck(this, *It, S); KnockDown(V * .85 + FVector(0, 0, 160. + S * 14.), S > 11.f); return; }
+		const FVector N = V.GetSafeNormal2D(); const double Ahead = D | N, Off = FMath::Abs(D.X * N.Y - D.Y * N.X); if (Ahead > 0. && Ahead < V.Size2D() * 1.1 && Off < 190. && !bCop && (!It->bPlayer || GetWorld()->GetTimeSeconds() - It->Honked < 1.6)) /* Nick has to honk */ { Mood = Flee; Fear = FMath::Max(Fear, 1.2f); Danger = P - (D - N * Ahead).GetSafeNormal2D() * 300.; }
 	}
 	if (bPuppet || bPlayerBody) { if (bCop && bPuppet && City->Wanted > 0 && City->Nick() && FVector::Dist(P, City->Nick()->Where()) < 170. && City->Nick()->GetVelocityNow() < 1.5f) City->Grabbing(Dt); return; } if (Mood == Fight) { Brawl(Dt); return; } if (Mood == Wait) return; if (Mood == Go) { if (There(60.f)) { Mood = Wait; return; } Stroll(Goal, GoPace, Dt); return; }
 	if (bCop) { Cop(Dt); return; }
@@ -187,4 +200,10 @@ void ADHPerson::Cop(float Dt)
 		if (GetVelocity().SizeSquared2D() < 900.) { Stuck += Dt; if (Stuck > 1.2f) { Side = -Side; Stuck = 0.f; } } GetCharacterMovement()->MaxWalkSpeed = Speed * 100.f; AddMovementInput(Go);
 	}
 	else SetActorRotation(FRotator(0., (N->Where() - P).Rotation().Yaw, 0.));
+}
+
+void ADHNick::Honk()
+{
+	if (!Car) return; Car->Honked = GetWorld()->GetTimeSeconds(); const FVector P = Car->GetActorLocation(), F = Car->GetActorForwardVector(), R = Car->GetActorRightVector();
+	if (ADHCity* C = ADHCity::Get(this)) for (ADHPerson* X : TArray<TObjectPtr<ADHPerson>>(C->People)) if (IsValid(X) && X->Mood == ADHPerson::Walk && !X->bCop) { const FVector D = X->GetActorLocation() - P; const double Al = D | F, Of = D | R; if (Al > 0. && Al < 1800. && FMath::Abs(Of) < 260. && FMath::Abs(D.Z) < 250.) X->Scare(X->GetActorLocation() - R * (Of < 0. ? -1. : 1.) * 300., 1.4f); }
 }

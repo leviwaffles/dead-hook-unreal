@@ -33,7 +33,7 @@
 - The shelf before the tunnel is cut out of `up_tunnel` when the city is read (`ADHTown::Load`) and hangs as a door of kind "shelf". The passage itself is still the older, narrower one of the export; the original has since been widened for motorcycles.
 - The screen takes the mouse back whenever no page is open (`ADHHud::DrawHUD`): a level opened from the menu kept the menu's "hold to look".
 - Tests: `./logic.sh shelf` (T=100).
-- The man with keys in both underground lots (`ADHDeep::Wrecked`) sells three wrecks, other ones every 20 minutes: $80 to $160, hp 18-30, at most 15-18 m/s, half the push. Kept in the garage and loaded again, such a car drives at its normal speed. The gate of The Depot's ramp swings away from whoever comes. Test: `./logic.sh wreck -Only=0|1` (T=75).
+- The man with keys in both underground lots (`ADHDeep::Wrecked`) sells three wrecks that stand there, other ones every 20 minutes: $80 to $160, hp 18-30, at most 15-18 m/s, half the push. Kept in the garage and loaded again, such a car drives at its normal speed. The gate of The Depot's ramp swings away from whoever comes. Test: `./logic.sh wreck -Only=0|1` (T=75).
 
 ## 29 December 2026: the old screens, the bus as a base, two crashes
 - Menus, on-screen text, map, title view and the swinging hook while loading follow the original's sizes, colors and places. Money is no longer always on screen, as before: it is on the night card, the map and the pages that cost something.
@@ -56,6 +56,16 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 
 ## The long list of 29 December
 - **The bus stays where it is left.** While parked it is anchored; its place is saved every time it stops. Only one that sinks in the harbor comes back to the yard, for $300.
+- **Everybody at once.** On foot behind a car, truck or motorcycle within 20 m of the bus: F moves all the living in it to the back of the bus, as many as fit (35). Needs the steel wall.
+- **From the wheel to the back.** E at the wheel stands Nick up beside the seat; there is no F any more, neither at the wheel nor at the door. The front seats are narrower (`Tools/busfront.py`, `Tools/editor/busfront.py`), so there is room to stand between them.
+- **Curbs as full as they were:** 9 of 10 parking places taken, kinds by the old weights, neighbours by the old rule (`ADHCity::InWay`). Traffic no longer takes parked cars away. A place whose car was taken fills again after 15 minutes (not in a shared game).
+- **Three wrecks stand for sale in Level E and Phase Two** (`ADHDeep::Sales`), to be bought at the car or from the man with the keys.
+- **The walk clip carries the body 1.2 m and starts over.** Its way is taken out as soon as it counts at all (`P.Pin`); "Cool" is a walk too and never a way to stand.
+- **The platforms have people again** (`UDHBelow`, from `under_life.gd`): a clerk at every booth, people who wait, ride, get on and off and come down from the street, the drummer (Mercer St, Columbia Av), the preacher (Orchard Av), chess (River Road), the pickpocket, R. Hollis and the briefcase, the trader and the sleepers at Clay St, where no train stops. Not brought over: tokens, rats on the track, the two regulars on their benches.
+- **A towed car follows the road:** its pitch comes from the height of the hook and of the road under its free axle.
+- **Nobody jumps away from Nick's car unless he honks** (H). Other cars are still dodged.
+- **People he has knocked out can be seen where he puts them:** side by side in an open truck bed, two on the back seat of a car; only the rest go in the trunk, and vans and box trucks stay closed.
+- **A car knocks down whoever its bumper touches.** Before, the body was pushed along, which nobody saw while everyone jumped away.
 - **Side door.** Cut into the empty wall beside the cell, with steps that come down when the bus is parked. The bus also has the garage's safe (one safe, two doors) and a blanket for the dog.
 - **Textures that depend on the place in the world** slid over anything that moved. Parts that hang on something moving use `M_SurfaceAlong`, which counts from the object.
 - **Slits below the street.** `tools/scan` walks every reachable place and shoots rays; whatever sees nothing gets a small piece of concrete behind it (`tools/mend.py`, meshes `C_D9000`..). They have no collision and never stand in sight of anything else. Tunnels also load 280 m ahead instead of 130.

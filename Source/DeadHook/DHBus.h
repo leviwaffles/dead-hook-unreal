@@ -23,7 +23,7 @@ public:
 	void Offers(ADHNick* N, TArray<FDHOffer>& E, TArray<FDHOffer>& F, bool bCarrying);
 	struct FThing { const TCHAR* Id; const TCHAR* Name; const TCHAR* What; int32 Cost[3]; int32 Most; const TCHAR* Needs; int32 Page; }; static const TArray<FThing>& Things();
 	UPROPERTY() TObjectPtr<ADHCar> Car; /** Nick is in the back of it. */ bool bIn = false; bool Own() const; int32 Lv(const TCHAR* W) const; bool Buy(const FString& Id); bool Dealing() const;
-	static constexpr int32 Room = 100, Most = 35; int32 Packed() const; bool Take(ADHPerson* P); void Enter(); void Leave(bool bWheel); FVector L(double X, double Y, double Z) const;
+	static constexpr int32 Room = 100, Most = 35; int32 Packed() const; bool Take(ADHPerson* P); /** Everybody who lies in a car, into the bus at once. */ int32 Across(ADHCar* V); TArray<ADHPerson*> Lying(const ADHCar* V) const; void Enter(); /** Up from the wheel, and he stands beside the seat. */ bool Rise(); void Leave(bool bWheel); FVector L(double X, double Y, double Z) const;
 	/** The street door, on the ground outside. */ FVector Door(double Out = 1.1) const; /** Patrol cars show on the map. */ bool Hears() const;
 	/** The walk-in door in the right-hand wall and its steps: 0 shut and folded, 1 open and down. */ float DoorK = 0.f, StepK = 0.f; static constexpr double DoorZ = 1.55;
 	/** Pages. */ void Shop(int32 Page = -1); void Desk(); void Cage(); void Locker(); void Errands();

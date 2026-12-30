@@ -53,6 +53,7 @@ void FDHGoods::Counter(const UObject* On, const FString& Shop)
 	if (Shop == TEXT("diner")) { Q.Title = TEXT("Blue Comet Diner"); Eat({ TEXT("coffee"), TEXT("cola"), TEXT("shake"), TEXT("soup"), TEXT("pie"), TEXT("cheese"), TEXT("pancakes"), TEXT("burger"), TEXT("loaf"), TEXT("eggs"), TEXT("blue") }); }
 	else if (Shop == TEXT("road")) { Q.Title = TEXT("To go"); Take({ TEXT("thermos"), TEXT("sub"), TEXT("slice"), TEXT("donuts"), TEXT("candy"), TEXT("gum") }); if (S->bOwn) Q.Rows.Add({ TEXT("Six plates to go, for upstairs"), TEXT("$30"), FString::Printf(TEXT("There are %d"), S->Food), S->Cash >= 30 && S->Food < 60, [W, Again] { if (W.IsValid()) if (UDHState* Z = St(W.Get()); Z->Pay(30)) { Z->Food = FMath::Min(60, Z->Food + 6); Z->Keep(); } Again(); } }); }
 	else if (Shop == TEXT("bar")) { Q.Title = TEXT("The Rookery"); Eat({ TEXT("ginger"), TEXT("beer"), TEXT("whiskey"), TEXT("boiler"), TEXT("nuts"), TEXT("egg"), TEXT("chili") }); Take({ TEXT("flask"), TEXT("jerky") }); }
+	else if (Shop == TEXT("trader")) { Q.Title = TEXT("A door on two crates"); Take({ TEXT("bandage"), TEXT("thermos"), TEXT("flask"), TEXT("jerky"), TEXT("candy") }); }
 	else if (Shop == TEXT("pawn")) { Q.Title = TEXT("Under the counter"); Take({ TEXT("aid") }); }
 	else if (Shop == TEXT("clothes")) { Q.Title = TEXT("Shoes and the rest"); Once({ TEXT("shoes"), TEXT("belt"), TEXT("padding"), TEXT("pouch") }); }
 	else { Q.Title = TEXT("The machine"); Take({ TEXT("bandage"), TEXT("aspirin"), TEXT("chips"), TEXT("candy"), TEXT("soda"), TEXT("gum") }); Once({ TEXT("vest") }); }

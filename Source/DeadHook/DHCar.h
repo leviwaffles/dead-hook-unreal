@@ -63,6 +63,7 @@ public:
 	static int32 PayOf(const FString& What); static FString NameOf(const FString& What);
 	/** On the network: its number, whether another PC works it out, whether it is somebody's own; and the place it was parked in. */
 	uint32 Net = 0, ParkId = 0; bool bPuppet = false, bTheirs = false; FVector ParkedAt = FVector(0);
+	/** For sale where it stands, in one of the lots below. */ int32 Price = 0; /** When its horn last went. */ double Honked = -100.;
 	/** Seconds until he has it running without a key. */ float Wire = 0.f; /** The windscreen: low edge and high edge (back, up), half as wide below and above, and how tall in the units of the old glass. */ FVector4 Pane = FVector4(0, 0, 0, 0); FVector PaneBy = FVector(0); float Sweep = 0.f; UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Blades; void Wipe(float Dt); void Wheel(struct FDHMoves& M); bool bAdrift = false; float Beaten = 1.f; bool bPlayer = false, bHitched = false, bStolen = false, bSiren = false, bPaid = false; float Knock = 0.f, KnockBy = 0.f, Tires = 1.f, Hurts = 1.f, Drift = 0.f, Beta = 0.f;
 	/** A place in the car's old space, in the world. */
 	FVector OnGround(const FVector& P) const { return GetActorTransform().TransformPosition(Spot(P)); }

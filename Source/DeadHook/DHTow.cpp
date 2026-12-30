@@ -104,9 +104,9 @@ void UDHTow::Release()
 void UDHTow::Pose(float Up, FVector& Ground, FQuat& Turn)
 {
 	const double Free = (End < 0.f ? Load->Axles.Y : Load->Axles.X), Arm = FMath::Abs(End * Load->Size.X * .5 - Free) * 100.; const FVector At = Hook(); FVector Back = -Truck->GetActorForwardVector(); Back.Z = 0.; Back.Normalize(); FVector D = Axle - At; D.Z = 0.; if (D.Size() < 10.) D = Back; D.Normalize();
-	const double Fold = FMath::Clamp(FMath::Atan2(Back.X * D.Y - Back.Y * D.X, Back | D), -1.25, 1.25); D = Back.RotateAngleAxis(FMath::RadiansToDegrees(Fold), FVector::UpVector); FVector A = At + D * Arm; A.Z = Truck->OnGround(FVector(0)).Z;
-	FHitResult H; if (GetWorld()->LineTraceSingleByObjectType(H, A + FVector(0, 0, 70.), A - FVector(0, 0, 90.), FCollisionObjectQueryParams(ECC_WorldStatic))) A.Z = FMath::Lerp(Axle.Z, H.Location.Z, .3);
-	Axle = A; const FVector F = End < 0.f ? -D : D; Turn = FRotator(FMath::RadiansToDegrees(FMath::Asin(34. * Up / Arm)) * (End < 0.f ? 1. : -1.), FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)), 0.).Quaternion(); Ground = Axle - Turn.RotateVector(FVector(-Free * 100., 0., 0.));
+	const double Fold = FMath::Clamp(FMath::Atan2(Back.X * D.Y - Back.Y * D.X, Back | D), -1.25, 1.25); D = Back.RotateAngleAxis(FMath::RadiansToDegrees(Fold), FVector::UpVector); const double Rise0 = FMath::Clamp((Axle.Z - At.Z) / Arm, -.6, .6); /* the road may climb or fall behind the truck */ FVector A = At + D * Arm * FMath::Sqrt(1. - Rise0 * Rise0); const FVector Tb = -Truck->GetActorForwardVector(); const double Guess = At.Z + Tb.Z * Arm; A.Z = Guess;
+	FHitResult H; if (GetWorld()->LineTraceSingleByObjectType(H, A + FVector(0, 0, 90.), A - FVector(0, 0, 130.), FCollisionObjectQueryParams(ECC_WorldStatic)) && !H.bStartPenetrating) A.Z = H.Location.Z; A.Z = FMath::Abs(Axle.Z - A.Z) < 120. ? FMath::Lerp(Axle.Z, A.Z, 1. - FMath::Exp(-22. * FMath::Min(.1, double(GetWorld()->GetDeltaSeconds())))) : A.Z;
+	Axle = A; const FVector F = End < 0.f ? -D : D; const double Rise = FMath::Clamp((At.Z + 34. * Up - A.Z) / Arm, -.6, .6); Turn = FRotator(FMath::RadiansToDegrees(FMath::Asin(Rise)) * (End < 0.f ? 1. : -1.), FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)), 0.).Quaternion(); Ground = Axle - Turn.RotateVector(FVector(-Free * 100., 0., 0.));
 }
 
 void UDHTow::TickComponent(float Dt, ELevelTick Type, FActorComponentTickFunction* F)

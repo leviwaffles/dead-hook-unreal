@@ -17,7 +17,7 @@ public:
 	/** Off a motorcycle, through the air; he lies there for a moment. */
 	void Thrown(const FVector& Push, float Harm); float Lies = 0.f, LiesFor = 0.f; FVector LiesAt = FVector(0), Firm = FVector(0); float FirmT = 0.f; bool bLost = false;
 	void GetIn(ADHCar* C); void GetOut(bool bForce = false);
-	ADHCar* Nearest(float Within) const;
+	ADHCar* Nearest(float Within) const; /** Whoever is in the way hears it, standing or walking. */ void Honk();
 	UPROPERTY() TObjectPtr<ADHCar> Car;
 	/** For tests: what the keys would say. */
 	FString Script; double Clock = 0.;
@@ -31,7 +31,7 @@ public:
 private:
 	FTransform FromFeet(float Dt, float& Want); FTransform FromCar(float Dt, float& Want); FVector Clear(const FVector& From, const FVector& To, float Gap, bool bCars) const; FTransform View, BlendFrom, EyeRel; uint64 Seen = 0; FVector KickV = FVector(0), KickP = FVector(0), Bob = FVector(0), CamV = FVector(0), Grips = FVector(0); double EyeZ = -1e9, Stride = 0.; int32 LastStep = 0; float ViewFov = 74.f, FovNow = 74.f, Blend = 1.f, Eyes = 0.f, Shoulder = 0.f, Dip = 0.f, CamTilt = 0.f, CamLow = 0.f, LookX = 0.f, LookY = 0.f, YawSet = 0.f, Chase = 0.f, Surge = 0.f, SwingBy = 0.f, FarBack = 0.f, WasSpeed = 0.f, Hood = 0.f, Cargo = 0.f, Bend = 0.f, BodyYaw = 0.f, BodyBack = 13.f, Knees = 0.f, HeadOff = 0.f; bool bWasCar = false, bSeenOnce = false, bHeadless = false; FString SeenKind, LastHand = TEXT("crowbar");
 	UPROPERTY(VisibleAnywhere, Category = "Nick") TObjectPtr<USpringArmComponent> Arm; UPROPERTY(VisibleAnywhere, Category = "Nick") TObjectPtr<UCameraComponent> Eye; /** The flashlight: follows where he looks, a little late. */ UPROPERTY(VisibleAnywhere, Category = "Nick") TObjectPtr<class USpotLightComponent> Torch; bool bTorch = false;
-	UPROPERTY() FDHMoves Moves; double ActCamp(class ADHCity* City, class ADHCar* Truck); void Act(class ADHCity* City, float& F, float& R, float& Gas, float& Stop, bool& bHand, bool& bRun); int32 Stage = 0; double StageAt = 0.; bool bOk = false; float Foot = 0.f;
+	UPROPERTY() FDHMoves Moves; double ActCamp(class ADHCity* City, class ADHCar* Truck, float& F); void Act(class ADHCity* City, float& F, float& R, float& Gas, float& Stop, bool& bHand, bool& bRun); int32 Stage = 0; double StageAt = 0.; bool bOk = false; float Foot = 0.f;
 	float Lift = 0.f, Shot = 0.f, Pressed = 0.f, PressedF = 0.f; bool bBlock = false; TArray<FVector> Way; int32 Fist = 0; FString Last; void Climbs(TArray<struct FDHOffer>& Out); void Swing(); void Armed(float Dt, bool bKeys, bool bHitL, bool bHeld); void Carried(float Dt); void PressArms(); float Breaking = 0.f; bool bTapE = false, bTapF = false, bTapL = false; bool bHoldE = false; /* a test holds E */ void Worked(const FVector& At); void Batter(ADHCar* C, const FVector& At, const FVector& Dir, bool bBar, bool bHeavy);
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Tool; UPROPERTY() TObjectPtr<class UInstancedStaticMeshComponent> Links; UPROPERTY() TObjectPtr<class UPointLightComponent> Blink; UPROPERTY() TObjectPtr<class USkeletalMesh> HandOf; FString InHand = TEXT("-"), HadArm; TArray<FVector> Rope, RopeWas; float Queued = 0.f, Charge = 0.f, HeldFor = 0.f, Chained = 0.f, Kicked = 0.f, KeyFor = 0.f, Glance = 0.f, Noticed = 0.f, Flash = 0.f;
 	float BlockAge = 0.f, FreezeT = 0.f; bool bStrong = false; TWeakObjectPtr<ADHPerson> Aimed; FString NextBlow() const; ADHPerson* InFront(double Far, double Cone) const; float Yaw = 0.f, Pitch = -8.f, Quiet = 0.f, Logged = 0.f; int32 LastSee = 0, Presses = 0; TArray<float> Snaps; int32 Snapped = 0;

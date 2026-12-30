@@ -36,7 +36,7 @@ bool FDHMoves::Step(USkeletalMeshComponent* Mesh, float Dt, float S, bool bSit)
 	if (Limp > 0.f) { P.WL = P.WR = 0.f; P.Lean = Limp; P.Twist = 0.f; }
 	if (bSit && !bRide && Limp <= 0.f) P.Lean = -.16f; if (bWheel && bSit && !bPhone) { P.L = HandL - SeatOff; P.R = HandR - SeatOff; P.WL = P.WR = 1.f; P.Twist = 0.f; }
 	if (bRide && bSit) { P.L = HandL; P.R = HandR; P.WL = P.WR = 1.f; P.FL = FootL; P.FR = FootR; P.WF = 1.f; P.Lean = Stoop; P.Twist = 0.f; }
-	P.Lean -= Hurt * .35f; P.Twist += Hurt * HurtSide * .6f; P.FistL = P.FistR = Guard; if (bCarry) P.FistL = P.FistR = .3f; if ((bRide || bWheel) && bSit) P.FistL = P.FistR = .8f; P.Pin = FMath::Clamp(Weight[1] + Weight[2], 0.f, 1.f);
+	P.Lean -= Hurt * .35f; P.Twist += Hurt * HurtSide * .6f; P.FistL = P.FistR = Guard; if (bCarry) P.FistL = P.FistR = .3f; if ((bRide || bWheel) && bSit) P.FistL = P.FistR = .8f; P.Pin = FMath::Clamp((Weight[1] + Weight[2]) * 12.f, 0.f, 1.f); /* also at a slow walk: a part of the recorded way would show, and jump back with every round of the clip */
 	Fight = FMath::Max(FMath::Max(0.f, Fight - Dt), Blow ? 4.5f : bGuard ? 1.2f : 0.f); if (bEyes && !bSit && !bCarry && Limp <= 0.f)
 	{
 		const float T = FPlatformTime::Seconds() * 2.1, Sw = FMath::Sin(T) * .008f; FVector L(-.17, -.21 + Sw, .42), R(.16, -.23 - Sw, .36); if (bGuard) { L = FVector(-.10, -.12, .38); R = FVector(.10, -.14, .34); } const float Reach = FMath::SmoothStep(.18f, .5f, K) * (1.f - FMath::SmoothStep(.56f, 1.f, K)), Wind = FMath::SmoothStep(0.f, .18f, K) * (1.f - FMath::SmoothStep(.18f, .42f, K));

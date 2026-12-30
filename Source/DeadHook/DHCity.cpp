@@ -120,9 +120,21 @@ bool ADHCity::Hidden(const FVector& P, double Near) const
 	APlayerController* PC = GetWorld()->GetFirstPlayerController(); if (!PC) return true; FVector E; FRotator R; PC->GetPlayerViewPoint(E, R); const double D = FVector::Dist(E, P); if (D < Near * 100.) return false; if (((P - E).GetSafeNormal() | R.Vector()) < .55) return true; if (D > 11000.) return true;
 	FHitResult H; return GetWorld()->LineTraceSingleByObjectType(H, E, P + FVector(0, 0, 120.), FCollisionObjectQueryParams(ECC_WorldStatic));
 }
+static double LongOf(const FString& K) { double V = 5.; if (const TSharedPtr<FJsonObject> D = ADHCar::Data(K)) D->TryGetNumberField(TEXT("length"), V); return V; }
+bool ADHCity::InWay(const ADHCar* O, const FVector& P, const FVector& F, double Long)
+{
+	const FVector2D Q = FVector2D(O->GetActorLocation() - P) * .01, W = FVector2D(F).GetSafeNormal(), X = FVector2D(O->GetActorForwardVector()).GetSafeNormal(); const double Al = (Long + O->Size.X) * .5 + .4; if (FMath::Abs(W | X) > .95) return FMath::Abs(Q | W) < Al && FMath::Abs(FVector2D::CrossProduct(Q, W)) < O->Size.Y + 1.35; return Q.Size() < FMath::Max(5.4, Al);
+}
+FString ADHCity::Common(uint32 Pick, double Longest)
+{
+	struct FOne { FString K; int32 W; double L; }; static TArray<FOne> A; if (!A.Num()) for (const TCHAR* K : { TEXT("sedan"), TEXT("yacht"), TEXT("luxury"), TEXT("hearse"), TEXT("interceptor"), TEXT("midsize"), TEXT("compact"), TEXT("econo"), TEXT("mini"), TEXT("hatch"), TEXT("hothatch"), TEXT("euro"), TEXT("exec"), TEXT("sportsedan"), TEXT("coupe"), TEXT("personal"), TEXT("pony"), TEXT("muscle"), TEXT("fastback"), TEXT("turbo"), TEXT("sports"), TEXT("gt"), TEXT("wedge"), TEXT("roadster"), TEXT("wagon"), TEXT("eurowagon"), TEXT("minivan"), TEXT("van"), TEXT("conversion"), TEXT("suv"), TEXT("bigsuv"), TEXT("boxer"), TEXT("minitruck"), TEXT("pickup"), TEXT("offroad"), TEXT("crewcab"), TEXT("step") })
+		if (const TSharedPtr<FJsonObject> D = ADHCar::Data(K)) { double W = 0.; D->GetObjectField(TEXT("spec"))->TryGetNumberField(TEXT("parked"), W); if (W > 0.) A.Add({ K, int32(W), LongOf(K) }); }
+	int32 Sum = 0; for (const FOne& O : A) if (O.L <= Longest) Sum += O.W; if (!Sum) return TEXT("sedan"); int32 N = Pick % Sum; for (const FOne& O : A) if (O.L <= Longest && (N -= O.W) < 0) return O.K; return TEXT("sedan");
+}
+static bool bThrough = false; // a car that only drives by
 ADHCar* ADHCity::Spawn(const FString& Kind, const FVector2D& At, const FVector2D& Way, bool bLaw, FLinearColor Colour)
 {
-	if (!bParking) for (auto It = Stand.CreateIterator(); It; ++It) if (ADHCar* O = It.Value().Get()) if (!O->bStolen && !O->bPlayer && !O->bHitched && !O->Net && !O->bKeep && FVector::Dist2D(O->GetActorLocation(), FVector(At.X * 100., At.Y * 100., 0.)) < 520.) { Gone.Add(It.Key()); O->Destroy(); It.RemoveCurrent(); } // somebody else was parked there
+	if (!bParking) for (auto It = Stand.CreateIterator(); It; ++It) if (ADHCar* O = It.Value().Get()) if (!O->bStolen && !O->bPlayer && !O->bHitched && !O->Net && !O->bKeep && (InWay(O, FVector(At.X * 100., At.Y * 100., 0.), FVector(Way.X, Way.Y, 0.), LongOf(Kind)) || (!bThrough && FVector::Dist2D(O->GetActorLocation(), FVector(At.X * 100., At.Y * 100., 0.)) < 900. && Nick() && FVector::Dist2D(O->GetActorLocation(), Nick()->Where()) > 6000.))) { Gone.Add(It.Key(), GetWorld()->GetTimeSeconds()); O->Destroy(); It.RemoveCurrent(); } // somebody else was parked there
 	ADHCar* C = GetWorld()->SpawnActorDeferred<ADHCar>(ADHBike::Is(Kind) ? ADHBike::StaticClass() : ADHCar::StaticClass(), FTransform(FVector(At.X * 100., At.Y * 100., 80.))); C->Configure(Kind, Colour, FMath::FRandRange(.05f, .8f), FMath::FRandRange(.3f, 1.f), bLaw); C->FinishSpawning(FTransform(FVector(At.X * 100., At.Y * 100., 80.))); C->Place(FVector(At.X * 100., At.Y * 100., 4.), FVector(Way.X, Way.Y, 0.)); return C;
 }
 bool ADHCity::AddDriver(bool bLaw, double Near, double Far)
@@ -133,7 +145,7 @@ bool ADHCity::AddDriver(bool bLaw, double Near, double Far)
 		FVector2D P = Me + FVector2D(FMath::FRandRange(-Far, Far), FMath::FRandRange(-Far, Far)), H; if (FMath::RandBool()) { P.Y = CZ + PZ * FMath::RoundToDouble((P.Y - CZ) / PZ); H = FVector2D(FMath::RandBool() ? 1. : -1., 0.); if (FMath::Abs(P.X - CX - PX * FMath::RoundToDouble((P.X - CX) / PX)) < 18.) continue; } else { P.X = CX + PX * FMath::RoundToDouble((P.X - CX) / PX); H = FVector2D(0., FMath::RandBool() ? 1. : -1.); if (FMath::Abs(P.Y - CZ - PZ * FMath::RoundToDouble((P.Y - CZ) / PZ)) < 18.) continue; }
 		if (!Inside(P)) continue; if (ADHTown* T = ADHTown::Get(this)) if (!T->Loaded(FVector(P.X * 100., P.Y * 100., 0.))) continue;
 		P = Lane(P, H); if (UDHNet* Nt = UDHNet::Get(this)) if (!Nt->Mine(FVector(P.X * 100., P.Y * 100., 80.))) continue; const double D = (P - Me).Size(); if (D < Near || D > Far || !Hidden(FVector(P.X * 100., P.Y * 100., 80.), Near)) continue; bool bFree = true; for (TActorIterator<ADHCar> It(GetWorld()); It && bFree; ++It) { const FVector2D O = Flat(It->GetActorLocation()) - P; bFree = !(FMath::Abs(O | H) < 9. && FMath::Abs(O | Rt(H)) < 2.2); } if (!bFree) continue;
-		ADHCar* C = Spawn(bLaw ? TEXT("interceptor") : Kinds[FMath::RandRange(0, int32(UE_ARRAY_COUNT(Kinds)) - 1)], P, H, bLaw, bLaw ? FLinearColor(.45f, .46f, .47f) : Colours[FMath::RandRange(0, int32(UE_ARRAY_COUNT(Colours)) - 1)] * FMath::FRandRange(.7f, 1.4f));
+		bThrough = true; ADHCar* C = Spawn(bLaw ? TEXT("interceptor") : Kinds[FMath::RandRange(0, int32(UE_ARRAY_COUNT(Kinds)) - 1)], P, H, bLaw, bLaw ? FLinearColor(.45f, .46f, .47f) : Colours[FMath::RandRange(0, int32(UE_ARRAY_COUNT(Colours)) - 1)] * FMath::FRandRange(.7f, 1.4f)); bThrough = false;
 		FActorSpawnParameters S; S.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; ADHPerson* O = GetWorld()->SpawnActor<ADHPerson>(C->GetActorLocation(), FRotator::ZeroRotator, S); O->Setup(Looks++, bLaw); O->Sit(C); FDHDriver& Q = Drivers.AddDefaulted_GetRef(); Q.Car = C; Q.H = H; Q.Cruise = FMath::FRandRange(8., 11.5); Q.bUnit = bLaw; return true;
 	}
 	return false;
@@ -203,28 +215,32 @@ void ADHCity::Tick(float Dt)
 void ADHCity::Parked(bool bAll)
 {
 	ADHTown* T = ADHTown::Get(this); ADHNick* N = Nick(); if (!T || !N) return; const FVector Me = N->Where(); const FIntPoint C = ADHTown::CellOf(Me);
-	if (C != ParkCell || bAll) { ParkCell = C; Spots.Reset(); for (int32 X = -1; X <= 1; X++) for (int32 Y = -2; Y <= 2; Y++) { const FIntPoint K = C + FIntPoint(X, Y); TArray<FTransform> A; T->Parks(K, A); for (int32 I = 0; I < A.Num(); I++) { const uint32 H = HashCombine(HashCombine(GetTypeHash(K.X * 131 + K.Y), GetTypeHash(I * 7919)), GetTypeHash(Night)); if (H % 100 < 46) Spots.Add({ A[I], H }); }
+	if (C != ParkCell || bAll) { ParkCell = C; Spots.Reset(); for (int32 X = -1; X <= 1; X++) for (int32 Y = -2; Y <= 2; Y++) { const FIntPoint K = C + FIntPoint(X, Y); TArray<FTransform> A; T->Parks(K, A); for (int32 I = 0; I < A.Num(); I++) { const uint32 H = HashCombine(HashCombine(GetTypeHash(K.X * 131 + K.Y), GetTypeHash(I * 7919)), GetTypeHash(Night)); if (H % 100 < 90) Spots.Add({ A[I], H }); }
 		for (int32 I = 0; I < 3; I++) // motorcycles: on the sidewalk by the curb, nose to the road
 		{
 			FRandomStream R(HashCombine(GetTypeHash(K.X * 977 + K.Y * 31 + I), GetTypeHash(Night * 53 + 7))); if (R.FRand() < .42f) continue; const double Sd = R.FRand() < .5f ? 1. : -1., Al = R.FRandRange(-46.f, 46.f); const bool bLong = R.FRand() < .6f; const FVector2D Q(K.X * PX + (bLong ? Al : Sd * 59.), K.Y * PZ + (bLong ? Sd * 33. : FMath::Clamp(Al * .5, -24., 24.))); if (!Inside(Q)) continue;
 			const FVector2D W = bLong ? FVector2D(0., Sd) : FVector2D(Sd, 0.); const uint32 H = HashCombine(HashCombine(GetTypeHash(K.X * 131 + K.Y), GetTypeHash(I * 7919 + 5)), GetTypeHash(Night)); const int32 Pk = R.RandRange(0, 22); BikeAt.Add(H, Pk < 9 ? TEXT("scooter") : Pk < 16 ? TEXT("courier") : Pk < 20 ? TEXT("cruiser") : TEXT("sport")); Spots.Add({ FTransform(FRotator(0., FMath::RadiansToDegrees(FMath::Atan2(W.Y, W.X)) + 90. + R.FRandRange(-28.f, 28.f), 0.), FVector(Q.X, Q.Y, .16) * 100.), H });
 		} } }
+	if (bAll || ++Swept > 90) { Swept = 0; for (auto It = Stand.CreateIterator(); It; ++It) { ADHCar* V = It.Value().Get(); if (!V) { It.RemoveCurrent(); continue; } if (V->bStolen || V->bPlayer || V->bHitched || V->bPuppet || V->Net) { Gone.Add(It.Key(), GetWorld()->GetTimeSeconds()); It.RemoveCurrent(); } else if (FVector::Dist2D(V->GetActorLocation(), Me) > 13500.) { V->Destroy(); It.RemoveCurrent(); } } } // also those of blocks he has left behind
 	const int32 Turns = bAll ? Spots.Num() : 3; const double Now = FPlatformTime::Seconds(); for (int32 I = 0; I < Turns && Spots.Num(); I++)
 	{
 		const TPair<FTransform, uint32>& S = Spots[ParkAt++ % Spots.Num()]; const FVector P = S.Key.GetLocation(); const uint32 Id = S.Value; const double D = FVector::Dist2D(P, Me); TWeakObjectPtr<ADHCar>* Was = Stand.Find(Id);
-		if (Was && Was->IsValid()) { ADHCar* V = Was->Get(); if (V->bStolen || V->bPlayer || V->bHitched || V->bPuppet || V->Net) { Gone.Add(Id); Stand.Remove(Id); } else if (D > 13500. && FVector::Dist2D(V->GetActorLocation(), Me) > 12000.) { V->Destroy(); Stand.Remove(Id); } continue; }
-		if (Gone.Contains(Id) || D > 11500. || (D < 7000. && !bAll && !Hidden(P, 25.)) || FVector::Dist2D(P, FVector(1800., -3700., 0.)) < 900.) continue; bool bFree = true; for (TActorIterator<ADHCar> It(GetWorld()); It && bFree; ++It) bFree = FVector::DistSquared2D(It->GetActorLocation(), P) > 520. * 520.; if (!bFree) continue;
-		const FVector F = -S.Key.GetUnitAxis(EAxis::Y); if (const FString* Bk = BikeAt.Find(Id)) // never into a hydrant or a stoop
+		if (Was && Was->IsValid()) { ADHCar* V = Was->Get(); if (V->bStolen || V->bPlayer || V->bHitched || V->bPuppet || V->Net) { Gone.Add(Id, GetWorld()->GetTimeSeconds()); Stand.Remove(Id); } else if (D > 13500. && FVector::Dist2D(V->GetActorLocation(), Me) > 12000.) { V->Destroy(); Stand.Remove(Id); } continue; }
+		const double* Gn = Gone.Find(Id); UDHNet* Nt = UDHNet::Get(this); const bool bAgain = Gn && !(Nt && Nt->bOn) && GetWorld()->GetTimeSeconds() - *Gn > 900.; // a quarter of an hour later somebody else has parked there
+		if ((Gn && !bAgain) || D > 11500. || (D < 7000. && !bAll && !Hidden(P, 25.)) || FVector::Dist2D(P, FVector(1800., -3700., 0.)) < 900.) continue; const FVector F = -S.Key.GetUnitAxis(EAxis::Y); const FString* Bk = BikeAt.Find(Id); const uint32 Pick = bAgain ? HashCombine(Id, GetTypeHash(int32(GetWorld()->GetTimeSeconds()))) : Id; const FString Kd = Bk ? FString() : Common(Pick >> 8, P.Z > 10. ? 5.6 : 99.); const double Lg = Bk ? 2.4 : LongOf(Kd);
+		bool bFree = true; for (TActorIterator<ADHCar> It(GetWorld()); It && bFree; ++It) bFree = Bk ? FVector::DistSquared2D(It->GetActorLocation(), P) > 300. * 300. : !InWay(*It, P, F, Lg) && ((It->StoryId.IsEmpty() && !It->bKeep) || FVector::DistSquared2D(It->GetActorLocation(), P) > 900. * 900.); if (!bFree) continue;
+		if (bAgain) { Gone.Remove(Id); for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (It->ParkId == Id) It->ParkId = 0; }
+		if (Bk) // never into a hydrant or a stoop
 		{
-			FHitResult Hb; const FCollisionObjectQueryParams Ws(ECC_WorldStatic); if (!T->Loaded(P) || !GetWorld()->LineTraceSingleByObjectType(Hb, P + FVector(0, 0, 120.), P - FVector(0, 0, 60.), Ws) || Hb.ImpactPoint.Z > 40. || GetWorld()->OverlapAnyTestByObjectType(Hb.ImpactPoint + FVector(0, 0, 75.), F.ToOrientationQuat(), Ws, FCollisionShape::MakeBox(FVector(120., 52., 42.)))) { if (T->Loaded(P)) Gone.Add(Id); continue; }
+			FHitResult Hb; const FCollisionObjectQueryParams Ws(ECC_WorldStatic); if (!T->Loaded(P) || !GetWorld()->LineTraceSingleByObjectType(Hb, P + FVector(0, 0, 120.), P - FVector(0, 0, 60.), Ws) || Hb.ImpactPoint.Z > 40. || GetWorld()->OverlapAnyTestByObjectType(Hb.ImpactPoint + FVector(0, 0, 75.), F.ToOrientationQuat(), Ws, FCollisionShape::MakeBox(FVector(120., 52., 42.)))) { if (T->Loaded(P)) Gone.Add(Id, GetWorld()->GetTimeSeconds()); continue; }
 			bParking = true; ADHCar* V = Spawn(*Bk, FVector2D(P.X, P.Y) * .01, FVector2D(F.X, F.Y), false, ADHBike::PaintOf(*Bk, Id >> 9)); bParking = false; V->Place(Hb.ImpactPoint + FVector(0, 0, 3.), F); V->ParkId = Id; V->ParkedAt = V->GetActorLocation(); Stand.Add(Id, V); if (!bAll) return; continue;
 		}
-		bParking = true; ADHCar* V = Spawn(Kinds[(Id >> 8) % 22], FVector2D(P.X, P.Y) * .01, FVector2D(F.X, F.Y), false, Colours[(Id >> 14) % UE_ARRAY_COUNT(Colours)]); bParking = false; V->ParkId = Id; V->ParkedAt = V->GetActorLocation(); Stand.Add(Id, V); if (!bAll) return;
+		bParking = true; ADHCar* V = Spawn(Kd, FVector2D(P.X, P.Y) * .01, FVector2D(F.X, F.Y), false, Colours[(Pick >> 14) % UE_ARRAY_COUNT(Colours)]); bParking = false; V->ParkId = Id; V->ParkedAt = V->GetActorLocation(); Stand.Add(Id, V); if (!bAll) return;
 	}
 	(void)Now;
 }
 
-ADHCar* ADHCity::Stood(uint32 Id) { for (auto It = Stand.CreateIterator(); It; ++It) if ((It.Key() & 0x3FFFFFFFu) == Id) { ADHCar* V = It.Value().Get(); Gone.Add(It.Key()); It.RemoveCurrent(); return V; } for (const auto& S : Spots) if ((S.Value & 0x3FFFFFFFu) == Id) Gone.Add(S.Value); return nullptr; }
+ADHCar* ADHCity::Stood(uint32 Id) { for (auto It = Stand.CreateIterator(); It; ++It) if ((It.Key() & 0x3FFFFFFFu) == Id) { ADHCar* V = It.Value().Get(); Gone.Add(It.Key(), GetWorld()->GetTimeSeconds()); It.RemoveCurrent(); return V; } for (const auto& S : Spots) if ((S.Value & 0x3FFFFFFFu) == Id) Gone.Add(S.Value, GetWorld()->GetTimeSeconds()); return nullptr; }
 int32 ADHCity::Cash() const { const UDHState* S = UDHState::Get(this); return S ? S->Cash : 0; }
 // ---- the law ---------------------------------------------------------------------------------------------------------
 bool ADHCity::Sees(const FVector& From, double Reach) const { ADHNick* N = Nick(); if (!N) return false; const FVector P = N->Where() + FVector(0, 0, 50.); if (FVector::Dist(From, P) > Reach * 100.) return false; FHitResult H; return !GetWorld()->LineTraceSingleByObjectType(H, From + FVector(0, 0, 70.), P, FCollisionObjectQueryParams(ECC_WorldStatic)); }

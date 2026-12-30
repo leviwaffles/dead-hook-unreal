@@ -104,7 +104,7 @@ USceneComponent* ADHCar::SeatOn() const { return Hull; }
 FVector ADHCar::SeatAt(int32 S) const { FVector P = DriverAt; if (S & 1) P.X = -P.X; if (S > 1) P.Z += .95; if (S == 1 && Kind == TEXT("basebus")) P = FVector(.84, 1.015, -1.25); /* the bench in the back */ return Spot(P) + FVector(0., 0., 91. - 48.); }
 FVector ADHCar::HipsAt(int32 S) const
 {
-	if (S < 2) return FVector(FMath::Abs(DriverAt.X) * (S & 1 ? 1. : -1.), DriverAt.Y - .02, DriverAt.Z + .06); double Z = DriverAt.Z + .8, Y = DriverAt.Y + .05; const TSharedPtr<FJsonObject> D = Data(Kind); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; if (D && D->TryGetArrayField(TEXT("bench"), A)) Z = (*A)[1]->AsNumber(); else if (D && Mass > 2100.f && D->TryGetArrayField(TEXT("hold"), A)) { Z = (*A)[2]->AsNumber() + .75; Y = (*A)[1]->AsNumber() + .12; }
+	if (S < 2) return FVector(Kind == TEXT("basebus") ? (S & 1 ? .79 : -.57) : FMath::Abs(DriverAt.X) * (S & 1 ? 1. : -1.), DriverAt.Y - .02, DriverAt.Z + .06); double Z = DriverAt.Z + .8, Y = DriverAt.Y + .05; const TSharedPtr<FJsonObject> D = Data(Kind); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; if (D && D->TryGetArrayField(TEXT("bench"), A)) Z = (*A)[1]->AsNumber(); else if (D && Mass > 2100.f && D->TryGetArrayField(TEXT("hold"), A)) { Z = (*A)[2]->AsNumber() + .75; Y = (*A)[1]->AsNumber() + .12; }
 	Z = FMath::Min(Z, FMath::Max(Roof.Y - .02, DriverAt.Z + .4)); /* under the roof, not under the sloping glass behind it */ static const double Xs[] = { -.36, .36, 0. }; return FVector(Xs[FMath::Min(S - 2, 2)] * (Size.Y > .8 ? 1. : .9), Y, Z - .02);
 }
 void ADHCar::Nestle(AActor* Who, USkeletalMeshComponent* M, int32 Seat, FDHMoves& Mv, float Dt) const
