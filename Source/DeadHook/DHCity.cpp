@@ -21,6 +21,11 @@
 #include "Misc/CommandLine.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonReader.h"
+#include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "Dom/JsonObject.h"
 
 const FVector2D ADHCity::Yard(18., -20.);
 const double ADHCity::CX = 66., ADHCity::CZ = 40.; static const double PX = 132., PZ = 80.; FVector2D ADHCity::Crossing(int32 A, int32 B) { return FVector2D(CX + (A - 1) * PX, CZ + (B - 1) * PZ); }
@@ -153,11 +158,31 @@ void ADHCity::AddPerson(double Near, double Far)
 }
 void ADHCity::Remove(ADHCar* C) { if (!C) return; if (C->Sitter) C->Sitter->Destroy(); C->Destroy(); }
 
+int32 ADHCity::HangAbout(bool bFirst)
+{
+	static TMap<int32, TArray<TPair<FVector, FVector>>> Where; if (!Where.Num())
+	{
+		FString T; TSharedPtr<FJsonObject> B; Where.Add(-1); if (FFileHelper::LoadFileToString(T, *(FPaths::ProjectContentDir() / TEXT("Data/people.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(T), B) && B)
+			for (const auto& K : B->Values) { auto& L = Where.Add(FCString::Atoi(*FString(K.Key))); for (const auto& V : K.Value->AsArray()) { const auto& A = V->AsArray(); auto N = [&](int32 I) { return A[I]->AsNumber() * 100.; }; L.Emplace(FVector(N(0), N(2), N(1)), FVector(N(3), N(4), N(1))); } }
+	}
+	ADHNick* Nk = Nick(); const ADHTown* T = ADHTown::Get(this); if (!Nk || !T) return 0; const FVector Me = Nk->Where(); int32 Num = 0; for (auto It = Posts.CreateIterator(); It; ++It) if (It.Value().Key.IsValid()) Num++; else if (FVector::Dist2D(It.Value().Value, Me) > 9500.) It.RemoveCurrent();
+	if (Me.Z < -300.) return Num; const UDHState* St = UDHState::Get(this); static const int32 Mx[] = { 5, 9, 12 }; const int32 Most = Mx[FMath::Clamp(St ? St->Quality : 1, 0, 2)]; const FIntPoint C = ADHTown::CellOf(Me); UDHNet* Nt = UDHNet::Get(this);
+	for (int32 X = C.X - 1; X <= C.X + 1; X++) for (int32 Y = C.Y - 1; Y <= C.Y + 1; Y++)
+	{
+		if (FIntPoint(X, Y) == FIntPoint(0, 0) || FMath::Abs(X) > ADHTown::Edge || FMath::Abs(Y) > ADHTown::Edge) continue; const auto* L = Where.Find(ADHTown::KindAt(FIntPoint(X, Y))); if (!L) continue; const FTransform F = T->Frame(FIntPoint(X, Y));
+		for (int32 I = 0; I < L->Num() && Num < Most; I++)
+		{
+			const FIntVector K(X, Y, I); if (Posts.Contains(K)) continue; const FVector P = F.TransformPosition((*L)[I].Key); const double D = FVector::Dist2D(P, Me); if (D > 7200. || (!bFirst && !Hidden(P, 45.)) || !T->Loaded(P) || (Nt && !Nt->Mine(P))) continue; const FVector To = F.TransformPosition((*L)[I].Value) - P;
+			ADHPerson* O = ADHPerson::Make(this, P + FVector(0, 0, 5.), float(To.Rotation().Yaw), Looks++); if (!O) continue; O->bKeep = false; O->Mood = ADHPerson::Wait; Posts.Add(K, { O, P }); Num++;
+		}
+	}
+	return Num;
+}
 void ADHCity::Tick(float Dt)
 {
 	Super::Tick(Dt); if (ADHTown* T = ADHTown::Get(this)) if (!T->Ready() && Clock == 0.) return; const bool bFirst = Clock == 0.; Clock += Dt; ADHNick* N = Nick(); if (!N) return; MessageFor -= Dt; Bolt = FMath::Max(0.f, Bolt - Dt * 1.8f); const FVector Me = N->Where();
 	if (ADHTown* T = ADHTown::Get(this)) for (int32 I = 0; I < T->Lamps.Num(); I++) if (T->Lamps[I]) T->Lamps[I]->SetScalarParameterValue(TEXT("energy"), Signal(I < 3) == I % 3 ? 9.f : .02f);
-	if (bFirst && !Truck) { Truck = Spawn(TEXT("tow"), FVector2D(18., -17.), FVector2D(.12, -1.), false, FLinearColor(.0035f, .0104f, .0222f)); Truck->bStolen = false; }
+	if (bFirst && !Truck) { Truck = Spawn(TEXT("tow"), FVector2D(18., -17.), FVector2D(.12, -1.), false, FLinearColor(.0194f, .0023f, .0012f)); /* dark red over cream, as it always was */ Truck->bStolen = false; }
 	if (bFirst) { if (Cars > 0 && !ADHStory::Get(this)) GetWorld()->SpawnActor<ADHStory>(); }
 	Parked(bFirst);
 	if (bFirst) { for (int32 I = 0; I < Cars; I++) AddDriver(false, 22., 190.); for (int32 I = 0; I < Folk; I++) AddPerson(6., 90.); }
@@ -165,7 +190,7 @@ void ADHCity::Tick(float Dt)
 	{
 		Tidy = .35f; Drivers.RemoveAll([](const FDHDriver& D) { return !D.Car.IsValid(); }); People.RemoveAll([](const TObjectPtr<ADHPerson>& P) { return !IsValid(P); }); int32 Moving = 0;
 		for (int32 I = Drivers.Num() - 1; I >= 0; I--) { FDHDriver& D = Drivers[I]; ADHCar* C = D.Car.Get(); const double G = FVector::Dist2D(C->GetActorLocation(), Me) * .01; if (C->bPlayer || C->bHitched || C->bStolen) { Drivers.RemoveAt(I); continue; } if (D.bKeep) continue; const bool bOver = C->GetActorUpVector().Z < .3 || C->GetActorLocation().Z < -200.; if ((G > 215. || (D.Lost > 30.f || bOver) && G > 45. && Hidden(C->GetActorLocation(), 45.)) && !(D.bUnit && !C->Sitter)) { if (UDHNet* Nt = UDHNet::Get(this)) if (!bOver && Nt->Give(C)) { if (Drivers.IsValidIndex(I) && Drivers[I].Car == C) Drivers.RemoveAt(I); continue; } Remove(C); Drivers.RemoveAt(I); continue; } if (!D.bUnit) Moving++; }
-		int32 Crowd = People.Num(); if (UDHNet* Nt = UDHNet::Get(this)) for (const auto& K : Nt->Ents) if (K.Value.Owner != Nt->Id() && K.Value.Actor.IsValid() && FVector::Dist2D(K.Value.At, Me) < 15000.) { if (K.Value.Type == 0 && (K.Value.Flags & 8)) Moving++; else if (K.Value.Type == 1) Crowd++; }
+		int32 Crowd = People.Num() - HangAbout(false) / 2; if (UDHNet* Nt = UDHNet::Get(this)) for (const auto& K : Nt->Ents) if (K.Value.Owner != Nt->Id() && K.Value.Actor.IsValid() && FVector::Dist2D(K.Value.At, Me) < 15000.) { if (K.Value.Type == 0 && (K.Value.Flags & 8)) Moving++; else if (K.Value.Type == 1) Crowd++; }
 		if (Moving < Cars) AddDriver(false, 62., 190.);
 		for (int32 I = People.Num() - 1; I >= 0; I--) { ADHPerson* P = People[I]; if (P->bKeep || P->Mood == ADHPerson::Held || P->Mood == ADHPerson::Stowed || P->Mood == ADHPerson::Ride) continue; const FVector At = P->Mood == ADHPerson::Down ? P->GetMesh()->GetComponentLocation() : P->GetActorLocation(); if (FVector::Dist2D(At, Me) > 10500. || At.Z < -300. || (P->DownFor > 25.f && Hidden(At, 20.))) { if (UDHNet* Nt = UDHNet::Get(this)) if (At.Z > -300. && P->DownFor < 25.f && Nt->Give(P)) continue; P->Destroy(); People.RemoveAt(I); } }
 		if (Crowd < Folk) AddPerson(38., 95.);

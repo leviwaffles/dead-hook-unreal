@@ -148,6 +148,7 @@ void ADHPerson::Tick(float Dt)
 	{
 		const FVector W = (Foe->GetActorLocation() - GetActorLocation()); if (W.Size2D() < 175.) { City->Sound(*FString::Printf(TEXT("punch_%d"), FMath::RandRange(0, 9)), Foe->GetActorLocation(), .9f); const float M = FMath::FRandRange(8.f, 12.f) * (bArmed ? 1.6f : .85f) * Might; if (ADHNick* N = Cast<ADHNick>(Foe.Get())) N->Hurt(M, W.GetSafeNormal2D(), this); else if (ADHPerson* O = Cast<ADHPerson>(Foe.Get())) { const FVector Wy = W.GetSafeNormal2D(); float M1 = M * 1.6f; const FString Kd = Moves.Act.IsEmpty() ? FString(TEXT("bar")) : Moves.Act; if (!O->Dodges(Kd, false, Wy, M1)) { O->Hurt(M1, Wy); O->Take(Kd, Wy, false); } } } else City->Sound(TEXT("whoosh"), GetActorLocation(), .4f);
 	}
+	if (Mood == EMood::Ride && Car && !bPerch) Car->Nestle(this, GetMesh(), Seat, Moves, Dt);
 	if (Mood == EMood::Ride || Mood == Grabbed) return;
 	const FVector P = GetActorLocation(); UCharacterMovementComponent* M = GetCharacterMovement();
 	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) // is a car about to hit, or hitting?

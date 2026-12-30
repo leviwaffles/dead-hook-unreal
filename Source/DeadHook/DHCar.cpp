@@ -1,4 +1,6 @@
 #include "DHCar.h"
+#include "DHMoves.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "DHNick.h"
 #include "DHCity.h"
 #include "DHTown.h"
@@ -56,7 +58,7 @@ void ADHCar::Show()
 	for (int32 I = 0; I < 2; I++) { const double S = I ? 1. : -1.; Heads[I]->SetRelativeLocationAndRotation(Spot(FVector(S * FMath::Abs(HeadAt.X) * .92, HeadAt.Y, HeadAt.Z - .12)), FRotator(-3.2, S * 1.7, 0.)); }
 	Tail->SetRelativeLocation(Spot(FVector(0., TailAt.Y, Size.X * .5 + .45)));
 	const int32 P = Body->GetMaterialIndex(TEXT("paint"));
-	if (P >= 0 && BodyMesh) if (UMaterialInstanceDynamic* M = Body->CreateDynamicMaterialInstance(P, BodyMesh->GetMaterial(P))) { M->SetVectorParameterValue(TEXT("col"), Paint); M->SetScalarParameterValue(TEXT("age"), Age); M->SetScalarParameterValue(TEXT("dirt"), Dirt); }
+	if (P >= 0 && BodyMesh) if (UMaterialInstanceDynamic* M = Body->CreateDynamicMaterialInstance(P, BodyMesh->GetMaterial(P))) { M->SetVectorParameterValue(TEXT("col"), Paint); if (Kind == TEXT("tow")) M->SetVectorParameterValue(TEXT("col2"), FLinearColor(.1067f, .0887f, .0595f, 1.f)); M->SetScalarParameterValue(TEXT("age"), Age); M->SetScalarParameterValue(TEXT("dirt"), Dirt); }
 	auto Lamp = [this](FName Slot) { const int32 I = Body->GetMaterialIndex(Slot); return I >= 0 && BodyMesh ? Body->CreateDynamicMaterialInstance(I, BodyMesh->GetMaterial(I)) : nullptr; };
 	HeadMat = Lamp(TEXT("lamp_head")); TailMat = Lamp(TEXT("lamp_tail")); BeaconMat = Lamp(TEXT("beacon")); Lamps(0.f); Drive(0.f);
 }
@@ -100,6 +102,17 @@ static TSharedPtr<FJsonObject> Book()
 TSharedPtr<FJsonObject> ADHCar::Data(const FString& W) { const TSharedPtr<FJsonObject>* D = nullptr; return Book() && Book()->TryGetObjectField(W, D) ? *D : TSharedPtr<FJsonObject>(); }
 USceneComponent* ADHCar::SeatOn() const { return Hull; }
 FVector ADHCar::SeatAt(int32 S) const { FVector P = DriverAt; if (S & 1) P.X = -P.X; if (S > 1) P.Z += .95; if (S == 1 && Kind == TEXT("basebus")) P = FVector(.84, 1.015, -1.25); /* the bench in the back */ return Spot(P) + FVector(0., 0., 91. - 48.); }
+FVector ADHCar::HipsAt(int32 S) const
+{
+	if (S < 2) return FVector(FMath::Abs(DriverAt.X) * (S & 1 ? 1. : -1.), DriverAt.Y - .02, DriverAt.Z + .06); double Z = DriverAt.Z + .8, Y = DriverAt.Y + .05; const TSharedPtr<FJsonObject> D = Data(Kind); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; if (D && D->TryGetArrayField(TEXT("bench"), A)) Z = (*A)[1]->AsNumber(); else if (D && Mass > 2100.f && D->TryGetArrayField(TEXT("hold"), A)) { Z = (*A)[2]->AsNumber() + .75; Y = (*A)[1]->AsNumber() + .12; }
+	Z = FMath::Min(Z, FMath::Max(Roof.Y - .02, DriverAt.Z + .4)); /* under the roof, not under the sloping glass behind it */ static const double Xs[] = { -.36, .36, 0. }; return FVector(Xs[FMath::Min(S - 2, 2)] * (Size.Y > .8 ? 1. : .9), Y, Z - .02);
+}
+void ADHCar::Nestle(AActor* Who, USkeletalMeshComponent* M, int32 Seat, FDHMoves& Mv, float Dt) const
+{
+	if (!Who || !M || IsBike() || Who->GetAttachParentActor() != this || (Kind == TEXT("basebus") && Seat > 0)) return; auto Old = [&](const TCHAR* B) { const FVector L = GetActorTransform().InverseTransformPositionNoScale(M->GetBoneLocation(B)); return FVector(L.Y, L.Z + HullZ(), -L.X) * .01; };
+	const FVector Hip = Old(TEXT("Bip01-Pelvis")), Head = Old(TEXT("Bip01-Head")); if ((Head - Hip).Size() < .3 || (Head - Hip).Size() > 1.2) return; FVector D = HipsAt(Seat) - Hip; D.Y -= FMath::Max(0., Head.Y + D.Y + .20 - (Size.Z - .07)); if (D.Size() > 3.) return;
+	const FVector Go = FVector(-D.Z, D.X, D.Y) * 100. * (Dt <= 0.f || D.Size() > .6 ? 1. : 1. - FMath::Exp(-Dt * 9.)); Who->SetActorRelativeLocation(Who->GetRootComponent()->GetRelativeLocation() + Go); const FVector O = Who->GetRootComponent()->GetRelativeLocation() - SeatAt(Seat); Mv.SeatOff = FVector(O.Y, O.Z, O.X) * .01;
+}
 static TSharedPtr<FJsonObject> Spec(const FString& W) { const TSharedPtr<FJsonObject>* D = nullptr; return Book() && Book()->TryGetObjectField(W, D) ? (*D)->GetObjectField(TEXT("spec")) : nullptr; }
 int32 ADHCar::PayOf(const FString& W) { const auto S = Spec(W); double V = 300.; if (S) S->TryGetNumberField(TEXT("pay"), V); return int32(V); }
 FString ADHCar::NameOf(const FString& W) { const auto S = Spec(W); FString N = W; if (S) S->TryGetStringField(TEXT("name"), N); return N; }
@@ -192,7 +205,7 @@ void ADHCar::Tick(float Dt)
 	if (bHitched) return;
 	const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; KnockBy = Hit; if (Kind != TEXT("tow") && Kind != TEXT("basebus") && !IsBike()) Hp = FMath::Max(0.f, Hp - FMath::Clamp((Hit - 1.2f) / 11.f, 0.f, 1.f) * 21.f * Hurts * Beaten * (bPolice ? .75f : 1.f)); else Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness * Beaten); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
 	if (Alarm > 0.f) Alarm -= Dt;
-	if (!bDriven && V.SizeSquared() < .0009) Idle++; else Idle = 0;
+	if (bCoast && (bDriven || V.SizeSquared() < 2.25)) bCoast = false; if (!bDriven && V.SizeSquared() < .0009) Idle++; else Idle = 0;
 	if (Idle > 90) { if (Hull->IsAnyRigidBodyAwake()) Hull->PutAllRigidBodiesToSleep(); return; } // parked and settled
 	Drive(Dt);
 	if (bDriven) Lamps(FMath::Max(Brake, bHandbrake ? .6f : 0.f));
@@ -238,7 +251,7 @@ void ADHCar::Drive(float Dt)
 				const double Hug = FMath::Lerp(1.f, Town, FMath::Clamp(FMath::Abs(SteerNow) * 7.f, 0.f, 1.f)); double Mu = ((I < 2 ? 1.10 : 1.04) + FMath::Min(FMath::Abs(Speed) * .007, .28)) * Tires;
 				double Fl = -Vl * Mass * .25 / Dt * .32, Ff = Drv * (I >= 2 ? .33 : .17), Bk = (bRev ? Throttle : Brake) + (FMath::Abs(Throttle) > .01f ? 0. : .05), Bf = Bk * Stopping * Bite * Mass * 9.8 * .30 * (I < 2 ? 1.15 : .75);
 				if (!bSlip && (Brake > .1f || bHandbrake) && !bRev) Mu *= FMath::Lerp(1.f, Bite, .8f * FMath::Max(Brake, float(bHandbrake))); if (bSlip && I >= 2) { Bf = Mass * 9.8 * .34; Mu *= FMath::Lerp(.46f, .62f, Drift); } else if (bHandbrake) Bf = FMath::Max(Bf, FMath::Min(Mass * 9.8 * .32 * Bite, Mu * N * .85)); else Mu *= FMath::Lerp((I >= 2 ? 1.18 : 1.) * Hug, 1., double(Drift));
-				if (!bDriven) Bf = FMath::Max(Bf, Mass * 1.6);
+				if (!bDriven) Bf = FMath::Max(Bf, Mass * (bCoast ? .42 : 1.6));
 				Ff -= FMath::Clamp(Vf * Mass * .25 / Dt * .5, -Bf, Bf); const double Tot = FMath::Sqrt(Fl * Fl + Ff * Ff), Mx = Mu * N;
 				if (Tot > Mx * 1.25 && FMath::Abs(Speed) > 3.f) Slip = FMath::Min(1.f, Slip + Dt * 12.f); if (bSlip && I >= 2 && FMath::Abs(Vf) + FMath::Abs(Vl) > 1.2) { const double Vv = FMath::Sqrt(Vl * Vl + Vf * Vf); Fl = -Vl / Vv * Mx; Ff = -Vf / Vv * Mx; Slip = FMath::Max(Slip, .7f); } else if (Tot > Mx && Tot > 0.) { const double Over = FMath::Clamp((Tot / FMath::Max(Mx, 1.) - 1.) * .5, 0., 1.), S = Mx * FMath::Lerp(1., .78, Over) / Tot; Fl *= S; Ff *= S; }
 				Hull->AddForceAtLocation(Up * N * 100., O); Hull->AddForceAtLocation((Rt * Fl + Wf * Ff) * 100., H.ImpactPoint + Up * 16.); Turn[I] = bSlip && I >= 2 ? 0.f : float(Vf) / WheelRadius;

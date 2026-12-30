@@ -10,7 +10,7 @@ struct FDHMoves
 {
 	GENERATED_BODY()
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> Anims; UPROPERTY() TObjectPtr<UAnimSequence> Extra;
-	float Weight[5] = { 1.f, 0.f, 0.f, 0.f, 0.f }, At[5] = {}; FString Special, Was;
+	float Weight[5] = { 1.f, 0.f, 0.f, 0.f, 0.f }, At[5] = {}; FString Special, Was; /** How far his seat is from where the hands reckon: right, up, forward. */ FVector SeatOff = FVector(0);
 	/** A blow lands half way through: 1 left hand, 2 right hand, 3 something swung, 4 both hands. */
 	int32 Blow = 0; float K = 0.f; /** With the fists: jab, cross, hook, upper, body, over, elbow, kick, round, knee, heavy. */ void Fist(const FString& What, float At1, float Long1, bool bHard = false) { if (Blow == 0) { Blow = What == TEXT("jab") || What == TEXT("hook") ? 1 : 2; K = Tm = 0.f; HitAt = At1; Long = Long1; bHeavy = bHard; Act = What; } } static bool Leg(const FString& W) { return W == TEXT("kick") || W == TEXT("round") || W == TEXT("knee"); } /** A body gives way where it was hit: Way in the world. */ void Reel(USkeletalMeshComponent* Mesh, const FVector& Way, float Hard, const FString& Kind); /** Ducks under a blow, to one side. */ void Duck(float To) { Slip = .46f; SlipTo = To; } /** Hands kept in one place, in metres from between the feet; a hand at nothing stays as it is. */ FVector FixL = FVector(0), FixR = FVector(0); float Fix = 0.f, FixFist = .5f, /** Bent over a table. */ Bow = 0.f; float Slip = 0.f; bool bGuard = false, bAim = false, bCarry = false, bPhone = false; float Guard = 0.f, Hurt = 0.f, HurtSide = 0.f, Limp = 0.f, Up = 0.f;
 	/** On a motorcycle: hands and feet where they belong, in metres from where the feet would stand: right, up, ahead. */

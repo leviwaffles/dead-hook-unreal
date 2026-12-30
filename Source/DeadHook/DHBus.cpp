@@ -19,6 +19,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -323,7 +325,7 @@ void ADHBus::Offers(ADHNick* Nk, TArray<FDHOffer>& E, TArray<FDHOffer>& F, bool 
 	if (bIn)
 	{
 		if (bCarrying) { if (ADHPerson* X = Nk->Body) E.Add({ TEXT("Put them back"), .3f, 0., [this, X] { Take(X); } }); F.Add({ TEXT("Step outside"), 0.f, 5., [this] { Leave(false); } }); return; } const FVector Q = Car->Visual->GetComponentTransform().InverseTransformPosition(Me) * .01, Fw = Car->Visual->GetComponentTransform().InverseTransformVectorNoScale(Nk->GetActorForwardVector()); const FVector2D At(Q.X + Fw.X * .3, Q.Y + Fw.Y * .3); auto Spot = [&](const TCHAR* W, float Hold, double X, double Z, double R, TFunction<void()> Do) { const double A = (At - FVector2D(X, Z)).Size(); if (A < R) E.Add({ W, Hold, -8. + A, Do }); }; Spot(TEXT("Take the wheel"), 0.f, .08, -3.05, .75, [this] { Leave(true); });
-		if (Lv(TEXT("computer"))) Spot(TEXT("Sit down at the computer"), 0.f, -.5, -2.3, .95, [this] { Desk(); }); Spot(TEXT("Open the safe"), 0.f, -.62, .05, .8, [this] { UDHGarage::Safe(this); }); if (Lv(TEXT("locker"))) Spot(TEXT("Open the locker"), 0.f, .62, -2.65, .8, [this] { C()->Sound(TEXT("door_open"), N()->Where(), .4f, 1.4f); Locker(); }); if (Lv(TEXT("stove"))) Spot(TEXT("Cook something"), .8f, -.5, -.82, .85, [this] { N()->Hp = 100.f; S()->Food = FMath::Min(60, S()->Food + 6); S()->Keep(); C()->Tell(FString::Printf(TEXT("Beans and eggs. You feel better, and there are %d plates"), S()->Food)); });
+		if (Lv(TEXT("computer"))) Spot(TEXT("Sit down at the computer"), 0.f, -.5, -2.3, .95, [this] { Desk(); }); Spot(LampSays(Lamp()), 0.f, .7, DoorZ - .85, .7, [this] { Switch(); }); Spot(TEXT("Open the safe"), 0.f, -.62, .05, .8, [this] { UDHGarage::Safe(this); }); if (Lv(TEXT("locker"))) Spot(TEXT("Open the locker"), 0.f, .62, -2.65, .8, [this] { C()->Sound(TEXT("door_open"), N()->Where(), .4f, 1.4f); Locker(); }); if (Lv(TEXT("stove"))) Spot(TEXT("Cook something"), .8f, -.5, -.82, .85, [this] { N()->Hp = 100.f; S()->Food = FMath::Min(60, S()->Food + 6); S()->Keep(); C()->Tell(FString::Printf(TEXT("Beans and eggs. You feel better, and there are %d plates"), S()->Food)); });
 		if (Lv(TEXT("bunk"))) Spot(TEXT("Sleep"), 1.f, -.4, 1.35, .95, [this] { N()->Hp = 100.f; C()->Heat = 0.f; for (auto& H : S()->Heat) H.Value *= .5f; if (K()) K()->Slept(); S()->Keep(); C()->Tell(TEXT("Slept. It's still raining")); }); if (Lv(TEXT("cage"))) Spot(TEXT("Look in on them"), 0.f, 0., 2.35, .95, [this] { Cage(); }); if (Lv(TEXT("hatch"))) if (const FHole* H = Under(L(.1, 0., -.24), 320.)) { const FVector Lw = H->Low; const float Yw = H->Yaw; Spot(TEXT("Drop through the hatch"), .5f, .1, -.24, .8, [this, Lw, Yw] { Leave(false); FVector A = Lw; FHitResult Ht; if (GetWorld()->LineTraceSingleByObjectType(Ht, A + FVector(0, 0, 250.), A - FVector(0, 0, 500.), FCollisionObjectQueryParams(ECC_WorldStatic))) A = Ht.ImpactPoint; N()->Put(A + FVector(0, 0, 96.), Yw); C()->Sound(TEXT("clank"), A, .8f, .6f); C()->Heat = FMath::Min(C()->Heat, 1.f); UE_LOG(LogTemp, Display, TEXT("BUS dropped to %.1f"), A.Z * .01); }); } else Spot(TEXT("There's no hole under the hatch"), 0.f, .1, -.24, .55, [] {});
 		if (D && !Away()) Spot(TEXT("Talk to Danny"), 0.f, .7, -1.2, .8, [this] { if (UDHDanny* Dn = UDHDanny::Get(this)) Dn->Page(); }); F.Add({ TEXT("Step outside"), 0.f, 5., [this] { Leave(false); } }); return;
 	}
@@ -331,6 +333,7 @@ void ADHBus::Offers(ADHNick* Nk, TArray<FDHOffer>& E, TArray<FDHOffer>& F, bool 
 	const double Gap = FVector::Dist(Me, Car->GetActorLocation()); if (Gap > 1500.) return; const FVector Q = Car->Visual->GetComponentTransform().InverseTransformPosition(Me) * .01; const bool bLow = Q.Z < 2.2; if (!bLow) { if (Lv(TEXT("ladder")) && FMath::Abs(Q.Y - 4.07) < 1.3) E.Add({ TEXT("Climb down"), 0.f, -2., [this] { N()->Along({ L(-1.1, 2.95, 4.07) + FVector(0, 0, 95.), L(-1.75, 2.95, 4.07) + FVector(0, 0, 60.), L(-1.75, .05, 4.07) + FVector(0, 0, 96.) }); } }); return; }
 	const bool bDoor = FVector::Dist2D(Me, Door(.7)) < 210. || FVector::Dist2D(Me, L(-1.9, 0., -3.96)) < 200., bRear = FVector::Dist2D(Me, L(0., 0., 5.8)) < 230.;
 	if (bCarrying) { if (Nk->Body && !Nk->Body->bDeadNow && Nk->Body != D && (bDoor || bRear)) { ADHPerson* X = Nk->Body; if (!Lv(TEXT("cage"))) E.Add({ TEXT("There's no wall in the back to put them behind"), 0.f, 0., [] {} }); else if (Packed() >= Most) E.Add({ TEXT("Nobody else fits in there"), 0.f, 0., [] {} }); else E.Add({ TEXT("Put them in the back"), .5f, -4., [this, X] { Take(X); C()->Sound(TEXT("door_close"), Door(0.), .8f, .8f); } }); } return; }
+	if (bStop && FMath::Abs(Me.Z - Car->GetActorLocation().Z) < 250. && FVector::Dist2D(Me, L(1.95, 0., DoorZ - .7)) < 130.) E.Add({ LampSays(Lamp()), 0.f, 3., [this] { Switch(); } });
 	if (StripT > 0.f) F.Add({ TEXT("Danny is taking it apart"), 0.f, 2., [] {} }); else if (ADHCar* V = Wreck()) F.Add({ TEXT("Strip it with Danny"), .6f, -1.5, [this, V] { Strip(V); } });
 	if (bStop && bDoor) { F.Add({ TEXT("Go into the back"), 0.f, -1., [this] { Enter(); } }); } if (Dealing() && bStop && !bDoor && Q.Y < -4.2 && FMath::Abs(Q.X) < 2.6) F.Add({ TEXT("Work on the bus"), 0.f, -1., [this] { Shop(); } });
 	if (Dealing() && bStop && FMath::Abs(FMath::Abs(Q.X) - 1.9) < .9 && FMath::Abs(Q.Y) < 3.2) F.Add({ TEXT("Work on the bus"), 0.f, -.5, [this] { Shop(); } }); if (Lv(TEXT("ladder")) && FVector::Dist2D(Me, L(-1.8, 0., 4.07)) < 130.) E.Add({ TEXT("Climb to the roof"), 0.f, -3., [this] { N()->Along({ L(-1.75, .05, 4.07) + FVector(0, 0, 96.), L(-1.75, 3.0, 4.07) + FVector(0, 0, 95.), L(-.7, 3.0, 4.07) + FVector(0, 0, 97.) }); } });
@@ -344,13 +347,79 @@ bool ADHBus::Come(TArray<FVector>& Way) const
 	const FVector F = Car->GetActorForwardVector().GetSafeNormal2D(), Rt(-F.Y, F.X, 0.); TArray<AActor*> But = { Car, N() }; if (IsValid(Bike)) But.Add(Bike); if (Car->Gear && Car->Gear->Load) But.Add(Car->Gear->Load); const double Tail = 700. + (Car->Gear && Car->Gear->Load ? 650. : 0.); double Best = 1400.; bool bOk = false; for (double Sd : { 0., -330., 330., -160. }) for (double Dr : { 1., -1. }) { const FVector D = F * Dr, End = A - D * (Dr > 0. ? Tail + 150. : 900.) + Rt * Sd; const double Q = FDHRide::Clear(this, End, D, 6000., But); if (Q > Best * 1.15) { Best = Q; Way = { End - D * (Q - 260.), End - D * (Q * .4), End }; bOk = true; } } return bOk;
 }
 
+static constexpr float FloodCd = 260.f;
+// ---- what he brought along ------------------------------------------------------------------------------------------------------------------
+ADHCar* ADHBus::Mate(int32 Id) const { for (const FMate& M : Mates) if (M.Is.Id == Id) return M.Car.Get(); return nullptr; }
+/** Notes who stands with the bus. What he drives off in keeps its old place until he parks it somewhere else. */
+void ADHBus::Camp()
+{
+	const UDHGarage* Gr = G(); ADHCity* Ct = C(); const FVector Bs = Car->GetActorLocation(); const ADHTown* Tn = ADHTown::Get(this); bool bNew = false; TSet<const ADHCar*> Hosts; for (TActorIterator<ADHBike> It(GetWorld()); It; ++It) if (IsValid(It->Aboard)) Hosts.Add(It->Aboard); auto Hung = [&](const ADHCar* V, int32& Host, float& End) { if (Car->Gear && Car->Gear->Load == V) { Host = -1; End = Car->Gear->End; return true; } for (const FMate& M : Mates) if (const ADHCar* H = M.Car.Get()) if (H->Gear && H->Gear->Load == V) { Host = M.Is.Id; End = H->Gear->End; return true; } return false; };
+	auto InYard = [](const FVector& P) { return P.X > 100. && P.X < 5600. && P.Y > -3300. && P.Y < 2300. && P.Z > -100. && P.Z < 300.; };
+	for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) // somebody new
+	{
+		ADHCar* V = *It; if (V == Car || V->Sitter || V->bDriven || V->bPlayer || V->bPuppet || V->bTheirs || !V->StoryId.IsEmpty() || V == StripCar || V == Trip.Car || V->Kind == BUS || !(V->bStolen || V->bMine || V == Ct->Truck) || Mates.ContainsByPredicate([&](const FMate& M) { return M.Car == V; })) continue; const FVector P = V->GetActorLocation(); int32 Host = -1; float End = -1.f; const ADHBike* Bk = Cast<ADHBike>(V); const bool bOn = V == Bike || Hung(V, Host, End) || (Bk && IsValid(Bk->Aboard) && Mates.ContainsByPredicate([&](const FMate& M) { return M.Car == Bk->Aboard; }));
+		if (!bOn && (V->bHitched || FVector::Dist2D(P, Bs) > 6000. || FMath::Abs(P.Z - Bs.Z) > 500. || V->GetVelocity().Size() > 60.)) continue; if (!bOn && (V->bMine || V == Ct->Truck) && InYard(P) && !Hosts.Contains(V)) continue; /* the yard keeps those */
+		if (Mates.Num() >= 16) { int32 Fa = -1; double Fd = FVector::Dist2D(P, Bs); for (int32 I = 0; I < Mates.Num(); I++) if (Mates[I].Is.How == 0) { const double D = FVector::Dist2D(Mates[I].Is.Spot, Bs); if (D > Fd) { Fd = D; Fa = I; } } if (Fa < 0) continue; Mates.RemoveAt(Fa); }
+		FMate& M = Mates.AddDefaulted_GetRef(); M.Car = V; M.Is.Id = NextId++; M.Is.Spot = V->OnGround(FVector(0)); M.Is.Turn = V->GetActorRotation(); bNew = true; UE_LOG(LogTemp, Display, TEXT("BUS %s stays with the bus, %d in all"), *V->Kind, Mates.Num());
+	}
+	for (int32 I = Mates.Num() - 1; I >= 0; I--)
+	{
+		FMate& M = Mates[I]; ADHCar* V = M.Car.Get(); if (!V) { Mates.RemoveAt(I); bNew = true; continue; } FDHCamp& O = M.Is; const int32 Hw = O.How; O.Kind = V->Kind; O.Plate = V->Plate; O.Colour = V->Paint; O.Hp = V->Hp; O.Age = V->Age; O.Dirt = V->Dirt; O.bPolice = V->bPolice; O.bTruck = V == Ct->Truck; O.Own = Gr->Kept.IndexOfByKey(V);
+		const FVector P = V->OnGround(FVector(0)); const ADHBike* Bk = Cast<ADHBike>(V); if (V == Bike) { O.How = 1; O.Host = -1; } else if (Hung(V, O.Host, O.End)) O.How = 2; else if (Bk && IsValid(Bk->Aboard)) { const FMate* H = Mates.FindByPredicate([&](const FMate& X) { return X.Car == Bk->Aboard; }); if (!H) { Mates.RemoveAt(I); bNew = true; continue; } O.How = 3; O.Host = H->Is.Id; }
+		else
+		{
+			if (V->bPlayer || V->Sitter || V->bHitched) { if (V->bHitched || V->bPuppet) { Mates.RemoveAt(I); bNew = true; } continue; } const bool bLost = !Tn->Carries(V->GetActorLocation(), V) || V->GetVelocity().Z < -400.;
+			if (Hw == 0 && bLost && P.Z < O.Spot.Z - 300. && FVector::Dist2D(P, O.Spot) < 1500.) { V->SetGround(O.Spot + FVector(0, 0, 4.), O.Turn.Quaternion()); V->bAdrift = true; V->Freeze(true); continue; } if (bLost || V->bAdrift || V->GetVelocity().Size() > 60.) continue;
+			O.How = 0; O.Host = -1; const double Mv = FVector::Dist(P, O.Spot); if (Mv > 25.) { const bool bFar = FVector::Dist2D(P, Bs) > 6000. || FMath::Abs(P.Z - Bs.Z) > 500., bHome = (V->bMine || O.bTruck) && InYard(P) && !Hosts.Contains(V); if (Mv > 600. && (bFar || bHome)) { UE_LOG(LogTemp, Display, TEXT("BUS %s is parked somewhere else"), *V->Kind); Mates.RemoveAt(I); bNew = true; continue; } O.Spot = P; O.Turn = V->GetActorRotation(); bNew = true; }
+		}
+		if (O.How) { O.Spot = P; O.Turn = V->GetActorRotation(); } bNew |= O.How != Hw;
+	}
+	UDHState* St = S(); St->Camp.Reset(); for (const FMate& M : Mates) St->Camp.Add(M.Is); if (bNew) St->Keep();
+}
+/** Puts everything back where it stood: first what is on the ground, then what hangs on something, then what lies in something. */
+void ADHBus::Recall()
+{
+	UDHState* St = S(); UDHGarage* Gr = G(); ADHCity* Ct = C(); if (Lv(TEXT("hitch")) && !Car->Gear) return; if (St->Garage.Num() && Gr->Kept.Num() < St->Garage.Num()) return; bRecalled = true; const TArray<FDHCamp> All = St->Camp; Mates.Reset(); NextId = 1; for (const FDHCamp& O : All) NextId = FMath::Max(NextId, O.Id + 1); TSet<int32> Done;
+	for (int32 Turn = 0; Turn < 4; Turn++) for (const FDHCamp& O : All)
+	{
+		static const int32 Order[] = { 0, 1, 2, 3 }; if (O.How != Order[Turn] || Done.Contains(O.Id)) continue; Done.Add(O.Id); ADHCar* V = nullptr; if (O.bTruck) V = Ct->Truck; else if (O.Own >= 0) { if (Gr->Kept.IsValidIndex(O.Own) && IsValid(Gr->Kept[O.Own]) && Gr->Kept[O.Own]->Kind == O.Kind) V = Gr->Kept[O.Own]; if (!V) continue; } else if (!O.Kind.IsEmpty() && O.Kind != BUS) { V = Ct->Spawn(O.Kind, FVector2D(O.Spot) * .01, FVector2D(O.Turn.Vector()), O.bPolice, O.Colour); if (V) { V->Age = O.Age; V->Dirt = O.Dirt; V->Plate = O.Plate; V->Hp = O.Hp; V->bStolen = true; V->bLocked = false; V->bAlarm = false; V->Show(); } }
+		if (!IsValid(V) || Mates.ContainsByPredicate([&](const FMate& M) { return M.Car == V; }) || V->bPlayer) continue; auto Ground = [&] { V->SetGround(O.Spot + FVector(0, 0, 4.), O.Turn.Quaternion()); V->Hull->SetPhysicsLinearVelocity(FVector(0)); V->bAdrift = true; V->Freeze(true); }; Ground();
+		if (O.How == 1 && V->IsBike() && Lv(TEXT("rack")) && !Bike) { V->bAdrift = false; V->SetHitched(true); V->bKeep = true; Bike = V; bLoad = true; RackT = 1.f; Up = UpWant = 1.f; }
+		else if (O.How == 2) { ADHCar* H = O.Host < 0 ? Car.Get() : Mate(O.Host); if (H && H->Gear && !H->Gear->Load) { V->bAdrift = false; H->Gear->Hang(V, O.End); } }
+		else if (O.How == 3) { ADHBike* B = Cast<ADHBike>(V); ADHCar* H = Mate(O.Host); if (B && H) { B->bAdrift = false; B->RollIn(H); if (IsValid(B->Aboard)) B->Rolled = .999f; else Ground(); } }
+		FMate& M = Mates.AddDefaulted_GetRef(); M.Car = V; M.Is = O;
+	}
+	if (All.Num()) UE_LOG(LogTemp, Display, TEXT("BUS %d of %d are back with it"), Mates.Num(), All.Num());
+}
+
+// ---- light outside ----------------------------------------------------------------------------------------------------------------------------
+int32 ADHBus::Lamp() const { return FMath::Clamp(P(TEXT("lamp")), 0, 2); }
+const TCHAR* ADHBus::LampSays(int32 Now) { return Now == 0 ? TEXT("Outside lights: on, dim") : Now == 1 ? TEXT("Outside lights: floodlights") : TEXT("Outside lights: off"); }
+void ADHBus::Switch() { P(TEXT("lamp")) = (Lamp() + 1) % 3; S()->Keep(); C()->Sound(TEXT("clank"), L(1.2, 1.6, DoorZ), .3f, 1.7f); LampsOut(); }
+void ADHBus::LampsOut()
+{
+	if (!Outs.Num() || !IsValid(Outs[0]) || Outs[0]->GetOwner() != Car)
+	{
+		Outs.Reset(); OutGlass.Reset(); WasLamp = -1; const double Hw = Car->Size.Y, Hl = Car->Size.X * .5, Hi = Car->Size.Z - .22; struct FAt { double X, Z, Yaw; }; const FAt At[] = { { Hw + .06, -2.6, 0. }, { Hw + .06, 3.1, 0. }, { -Hw - .06, -2.6, 180. }, { -Hw - .06, 3.1, 180. }, { 0., Hl + .02, 90. }, { 0., -Hl - .02, -90. } }; UMaterialInterface* Gl = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/Mat/P_lamp_head.P_lamp_head"));
+		for (const FAt& Q : At)
+		{
+			auto Box = [&](const FVector& Sz, double Fwd, double Dn, UMaterialInterface* Mt) { UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(Car); M->SetupAttachment(Car->Visual); M->SetMobility(EComponentMobility::Movable); M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"))); M->SetMaterial(0, Mt); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCastShadow(false); const FRotator R(-35., Q.Yaw, 0.); M->SetRelativeLocationAndRotation(In(Q.X, Hi, Q.Z) + R.RotateVector(FVector(Fwd, 0., Dn)), R); M->SetRelativeScale3D(Sz); M->RegisterComponent(); M->SetCullDistance(6000.f); return M; };
+			Box(FVector(.09, .34, .20), 5., 0., LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/Mat/P_steel.P_steel"))); UStaticMeshComponent* Gs = Box(FVector(.02, .29, .15), 10., 0., Gl); if (Gl) { UMaterialInstanceDynamic* Dm = Gs->CreateDynamicMaterialInstance(0, Gl); OutGlass.Add(Dm); }
+			auto Set = [&](ULocalLightComponent* U, double Fwd) { U->SetupAttachment(Car->Visual); U->SetMobility(EComponentMobility::Movable); U->IntensityUnits = ELightUnits::Candelas; const FRotator R(-35., Q.Yaw, 0.); U->SetRelativeLocationAndRotation(In(Q.X, Hi, Q.Z) + FRotator(0., Q.Yaw, 0.).RotateVector(FVector(Fwd, 0., -10.)), R); U->SetCastShadows(false); U->SetVisibility(false); U->MaxDrawDistance = 9000.f; U->MaxDistanceFadeRange = 1500.f; U->RegisterComponent(); Outs.Add(U); };
+			UPointLightComponent* D = NewObject<UPointLightComponent>(Car); D->SetLightColor(FLinearColor(1.f, .62f, .30f)); D->SetSourceRadius(5.f); Set(D, 45.); D->SetIntensity(4.f); D->SetAttenuationRadius(950.f); D->SetVolumetricScatteringIntensity(.5f);
+			USpotLightComponent* F = NewObject<USpotLightComponent>(Car); F->SetLightColor(FLinearColor(.94f, .97f, 1.f)); F->SetOuterConeAngle(58.f); F->SetInnerConeAngle(20.f); F->SetSourceRadius(6.f); Set(F, 18.); F->SetIntensity(FloodCd); F->SetAttenuationRadius(3400.f); F->SetVolumetricScatteringIntensity(1.2f);
+		}
+	}
+	const int32 Now = Lamp(); if (Now == WasLamp) return; WasLamp = Now; for (int32 I = 0; I < Outs.Num(); I++) Outs[I]->SetVisibility(Now == (I & 1 ? 2 : 1)); for (UMaterialInstanceDynamic* M : OutGlass) if (M) { M->SetScalarParameterValue(TEXT("glow"), Now == 0 ? 0.f : Now == 1 ? 1.2f : 30.f); } UE_LOG(LogTemp, Display, TEXT("BUS outside lights %d"), Now);
+}
+
 void ADHBus::Tick(float Dt)
 {
-	Super::Tick(Dt); ADHTown* Tn = ADHTown::Get(this); if (!Tn || !Tn->Ready() || !C() || !N() || !S() || !Y() || !G()) return; Errand(Dt); Sign.Reset(); if (Y()->Night > 0 || !Own()) return; if (!IsValid(Car)) { Stand(); if (!IsValid(Car)) return; } Dress(Dt); Rack(Dt); if (Lv(TEXT("hatch"))) Hole(); const FVector Me = N()->Where();
+	Super::Tick(Dt); ADHTown* Tn = ADHTown::Get(this); if (!Tn || !Tn->Ready() || !C() || !N() || !S() || !Y() || !G()) return; Errand(Dt); Sign.Reset(); if (Y()->Night > 0 || !Own()) return; if (!IsValid(Car)) { Stand(); if (!IsValid(Car)) return; } Dress(Dt); if (!bRecalled) Recall(); LampsOut(); Rack(Dt); if (Lv(TEXT("hatch"))) Hole(); const FVector Me = N()->Where();
 	Doorway(Dt);
 	Crowd(Dt); GrabWork(Dt); StripWork(Dt); Noise(Dt); if (N()->Car == Car) { if (Car->Gear && Car->Gear->Load) Sign = TEXT(""); }
 	if (ADHPerson* D = Danny()) if (D->Car == Car && D->Mood == ADHPerson::Ride && D->Seat == 1) { D->SetActorRelativeRotation(FRotator(0., -90., 0.)); }
 	Slow -= Dt; if (Slow > 0.f) return; Slow = .5f; const bool bLame = Car->Hp < 35.f && !Lv(TEXT("tires")); Car->Top = Speedy.Y * (1. + .1 * Lv(TEXT("engine"))) * (bLame ? .5 : 1.); if (Lv(TEXT("ram")) && N()->Car == Car) for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (*It != Car && It->Beaten <= 2.f) It->Beaten = FVector::Dist2D(It->GetActorLocation(), Car->GetActorLocation()) < 1100. ? 2.f : 1.f;
 	for (int32 I = 0; I < Lids.Num(); I++) if (Lids[I]) { const FHole& H = Holes[I]; Lids[I]->SetVisibility(FVector::Dist2D(H.At, Me) < 7000.); } if (Holes.Num() && !Lids.Num()) for (const FHole& H : Holes) { UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this); M->SetupAttachment(RootComponent); M->SetMobility(EComponentMobility::Movable); M->SetUsingAbsoluteLocation(true); M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"))); M->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/Mat/P_steel.P_steel"))); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCastShadow(false); M->RegisterComponent(); M->SetWorldLocation(H.At); M->SetWorldScale3D(FVector(.72, .72, .03)); Lids.Add(M); }
-	Keepsake += .5f; if (Keepsake > 5.f) { Keepsake = 0.f; Save(); }
+	if (bRecalled) Camp(); Keepsake += .5f; if (Keepsake > 5.f) { Keepsake = 0.f; Save(); }
 }

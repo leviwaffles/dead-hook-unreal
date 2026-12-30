@@ -90,6 +90,10 @@ void UDHTow::Attach(ADHCar* C, float WhichEnd, bool bOnTheMove)
 /** Somebody gets in at the wheel: down on its wheels, standing still. */
 void UDHTow::SetDown() { ADHCar* C = Load; if (!IsValid(C)) return; FVector G; FQuat Q; Pose(0.f, G, Q); C->SetGround(G + FVector(0, 0, 5.), Q); Release(); C->Hull->SetPhysicsLinearVelocity(FVector(0)); C->Hull->SetPhysicsAngularVelocityInRadians(FVector(0)); C->LastV = FVector(0); C->Knock = .6f; }
 
+void UDHTow::Hang(ADHCar* C, float WhichEnd)
+{
+	if (IsValid(Load) || !C || !Truck) return; Load = C; End = WhichEnd; bRolling = bSlack = false; C->SetHitched(true); const double Free = End < 0.f ? C->Axles.Y : C->Axles.X, Arm = FMath::Abs(End * C->Size.X * .5 - Free) * 100.; Axle = Hook() - Truck->GetActorForwardVector().GetSafeNormal2D() * Arm; Axle.Z = Truck->OnGround(FVector(0)).Z; Out = Hauled = Low = Under = Raise = Claw = 1.f; Step = Held; FVector G; FQuat Q; Pose(1.f, G, Q); C->SetGround(G, Q); Draw(0.f);
+}
 void UDHTow::Release()
 {
 	ADHCar* C = Load; Load = nullptr; Step = Away; if (!IsValid(C)) return;

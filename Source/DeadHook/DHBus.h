@@ -1,6 +1,7 @@
 #pragma once
 #include "GameFramework/Actor.h"
 #include "DHStory.h"
+#include "DHState.h"
 #include "DHBus.generated.h"
 class ADHCar; class ADHCity; class ADHKeep; class ADHNick; class ADHPerson; class ADHPiece; class ADHTown; class UBoxComponent; class UDHGarage; class UDHState; class UStaticMeshComponent; class UTextRenderComponent;
 
@@ -31,8 +32,10 @@ public:
 	/** Somebody off the sidewalk, through the side door. */ ADHPerson* Prey() const; void Grab(ADHPerson* P); int32 Grabbing = 0;
 	ADHCar* Wreck() const; void Strip(ADHCar* V); int32 TripIs = 0; float StripT = 0.f; TWeakObjectPtr<ADHCar> StripCar; void Load(ADHCar* B); void Unload(); UPROPERTY() TObjectPtr<ADHCar> Bike; float Up = 1.f, UpWant = 1.f; FString Sign;
 	/** A hole in the street with rails under it. */ struct FHole { FVector At, Low; float Yaw = 0.f; }; TArray<FHole> Holes; const FHole* Under(const FVector& P, double R) const; TMap<FString, TWeakObjectPtr<ADHPiece>> Bits; FVector2D Speedy = FVector2D(0);
+	/** Cars and motorcycles that he brought along: they stand here again the next time. */ struct FMate { TWeakObjectPtr<ADHCar> Car; FDHCamp Is; }; TArray<FMate> Mates; void Camp(); void Recall(); bool bRecalled = false; ADHCar* Mate(int32 Id) const; int32 NextId = 1;
+	/** The lamps outside: 0 off, 1 dim, 2 floodlights. */ int32 Lamp() const; void Switch(); static const TCHAR* LampSays(int32 Now);
 private:
 	FVector Kept = FVector(0); float Rest = 0.f; void Park(bool bOn); void Outside(); void Doorway(float Dt); UPROPERTY() TObjectPtr<UStaticMeshComponent> Leaf; UPROPERTY() TObjectPtr<UStaticMeshComponent> LeafIn; UPROPERTY() TObjectPtr<UStaticMeshComponent> LeafArmor; UPROPERTY() TObjectPtr<UStaticMeshComponent> StepMesh; UPROPERTY() TObjectPtr<UStaticMeshComponent> Blanket; UPROPERTY() TObjectPtr<UBoxComponent> Shut; ADHCity* C() const; ADHNick* N() const; UDHState* S() const; ADHStory* Y() const; ADHKeep* K() const; UDHGarage* G() const; int32& P(const TCHAR* W) const; float& T(const TCHAR* W) const; ADHPerson* Danny() const;
-	void Stand(); void Dress(float Dt); void Solid(bool bOn); void Look(); void Lines(); void Crowd(float Dt); void Rack(float Dt); void Noise(float Dt); void Errand(float Dt); void GrabWork(float Dt); void StripWork(float Dt); void Find(); void Save(); void Hole(); void Doing(float Dt);
+	void Stand(); void Dress(float Dt); void Solid(bool bOn); void Look(); void Lines(); void Crowd(float Dt); void Rack(float Dt); void Noise(float Dt); void Errand(float Dt); void GrabWork(float Dt); void StripWork(float Dt); void Find(); void Save(); void Hole(); void Doing(float Dt); void LampsOut(); UPROPERTY() TArray<TObjectPtr<class ULocalLightComponent>> Outs; UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> OutGlass; int32 WasLamp = -1;
 	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Walls; UPROPERTY() TArray<TObjectPtr<UTextRenderComponent>> Words; UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Lids; UPROPERTY() TObjectPtr<ADHPerson> Victim; UPROPERTY() TObjectPtr<class UPointLightComponent> Glow; FString Shown; float Slow = 0.f, Keepsake = 0.f, GrabT = 0.f, NextWord = 8.f, NoiseT = 40.f, StripBeat = 0.f, RackT = 0.f; bool bSolid = false, bLoad = false; int32 Made = 0; FDHRide Trip; bool bFound = false; FVector GrabAt = FVector(0);
 };

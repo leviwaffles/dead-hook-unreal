@@ -63,3 +63,13 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - **Motorcycles** go onto the tow truck and into pickups, vans, trucks and the bus wherever they fit, as in the original.
 - **Towed cars** were moved by teleport each frame, which left them without motion for the anti-aliasing: they smeared.
 - **Thrown off a motorcycle** the body no longer drags its own anchor away; whoever does fall out of the world is put back where he last stood.
+
+## Vehicles with the bus, lights, pockets, seats (28 December 2026)
+
+- **What he brings stays.** Up to sixteen cars and motorcycles that stand within 60 m of the bus, hang on its hitch or rack, or lie in something there are noted in the save (`camp`) and stand there again the next time, stolen ones too. One that he parks elsewhere leaves the list. Owned cars and the truck that stand in the yard stay the yard's.
+- **Lights outside the bus.** Free, off at first: dim (about as much as the amber lamps in the stripping lot), then floodlights, then off. The switch is by the walk-in door, inside and out.
+- **Pockets** as in the original: G, six things, ten with the belt pouch. Sold at the diner, the bar, the pawnshop, the clothes shop and the machine by the dryers. Food at the diner no longer always heals fully: it depends on what he orders.
+- **Out of a moving car** at any speed, as in the original; the car rolls on. Off a motorcycle he falls.
+- **Seats.** People were set down by a fixed offset. Now the hips go to the seat and the head stays under the roof, for all 49 kinds of car.
+- **Yards.** The places come from the original (`Content/Data/people.json`): 5, 9 or 12 people by quality, never in sight when they appear.
+- **The tow truck** is dark red over cream again.

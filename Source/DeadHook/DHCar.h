@@ -70,9 +70,9 @@ public:
 	/** The most the front wheels turn at this speed. */
 	virtual float Lock() const; void Freeze(bool bOn);
 	/** What a motorcycle does otherwise. Laden: somebody lies across the back of it. bUpFront: the rider pulls the front wheel up. */
-	virtual bool IsBike() const { return false; } virtual USceneComponent* SeatOn() const; virtual FVector SeatAt(int32 Seat) const; UPROPERTY() TObjectPtr<class ADHPerson> Laden; bool bUpFront = false; static TSharedPtr<class FJsonObject> Data(const FString& What);
+	virtual bool IsBike() const { return false; } virtual USceneComponent* SeatOn() const; virtual FVector SeatAt(int32 Seat) const; UPROPERTY() TObjectPtr<class ADHPerson> Laden; bool bUpFront = false; static TSharedPtr<class FJsonObject> Data(const FString& What); /** Sets somebody's real hips on the seat, and his head under the roof, whatever his size. */ void Nestle(AActor* Who, class USkeletalMeshComponent* M, int32 Seat, struct FDHMoves& Mv, float Dt) const; /** Where the hips go, in the car's old space. */ FVector HipsAt(int32 Seat) const;
 
-	/** Moved along by hand, or stood still for somebody in the back; how well the brakes bite. */ bool bStill = false; /** Parked for good: nothing pushes it, and nothing can fall away under it. */ bool bAnchored = false; void Anchor(bool bOn); float Stopping = 1.f;
+	/** Moved along by hand, or stood still for somebody in the back; how well the brakes bite. */ bool bStill = false; /** Parked for good: nothing pushes it, and nothing can fall away under it. */ bool bAnchored = false; /** He jumped out of it: it rolls on in gear until it stops. */ bool bCoast = false; void Anchor(bool bOn); float Stopping = 1.f;
 	float Throttle = 0.f, Brake = 0.f, Steer = 0.f; bool bHandbrake = false, bDriven = false;
 	/** Forward speed in metres a second. */
 	float Speed = 0.f;

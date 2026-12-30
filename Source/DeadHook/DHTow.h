@@ -15,7 +15,7 @@ public:
 	virtual void TickComponent(float Dt, ELevelTick Type, FActorComponentTickFunction* F) override;
 	bool Busy() const { return Step == Reach || Step == Pull || Step == Grab || Step == Lift || Step == Lower; }
 	/** What the key would do now, or nothing. */
-	FString Offer(); void Use(); void Attach(ADHCar* Car, float WhichEnd, bool bOnTheMove = false); void Release(); void SetDown();
+	FString Offer(); void Use(); void Attach(ADHCar* Car, float WhichEnd, bool bOnTheMove = false); void Release(); void SetDown(); /** On the hook already, raised, as it was left. */ void Hang(ADHCar* Car, float WhichEnd);
 	/** The gear works and the truck has to stand still for it. */ bool Stands() const { return Busy() && !bRolling; }
 	ADHCar* Puller() const { return Truck; } UPROPERTY() TObjectPtr<ADHCar> Load;
 	/** Only a hitch on the back of something else: no lift, no lamp. */ bool bBare = false; float Behind = .55f;
