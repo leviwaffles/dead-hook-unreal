@@ -1,4 +1,5 @@
 #include "DHNick.h"
+#include "Camera/CameraActor.h"
 #include "DHGoods.h"
 #include "DHFolk.h"
 #include "DHSport.h"
@@ -86,5 +87,12 @@ double ADHNick::ActCamp(ADHCity* City, ADHCar* Truck)
 		{
 			static const FIntPoint Cs[] = { { 1, 0 }, { 0, 1 }, { 2, 1 }, { -1, 1 }, { 1, -2 }, { -2, 2 } }; Long = 120.; if (Stage >= 6) { return T - 1.; } const FVector P = Tn->Frame(Cs[Stage]).TransformPosition(FVector(1500., -3830., 0.)); if (Sub == 0 && T > 2.) { Put(P + FVector(0, 0, 100.), 0.f); Sub = 1; At0 = T; } else if (Sub == 1 && T - At0 > 9.) { FString O; int32 N0 = 0; for (const auto& K : City->Posts) if (ADHPerson* Q = K.Value.Key.Get()) { N0++; FHitResult Ht; const FVector A = Q->GetActorLocation(); const bool bRoof = GetWorld()->LineTraceSingleByObjectType(Ht, A + FVector(0, 0, 100.), A + FVector(0, 0, 6000.), FCollisionObjectQueryParams(ECC_WorldStatic)); O += FString::Printf(TEXT("%d.%d #%d z %.2f gone %.1f %s mood %d; "), K.Key.X, K.Key.Y, K.Key.Z, (A.Z - 91.) * .01, FVector::Dist2D(A, K.Value.Value) * .01, bRoof ? TEXT("UNDER SOMETHING") : TEXT(""), int32(Q->Mood)); } Sub = 0; Next(*FString::Printf(TEXT("cell %d %d kind %d: %d in the yards of %d people: %s"), Cs[Stage].X, Cs[Stage].Y, ADHTown::KindAt(Cs[Stage]), N0, City->People.Num(), *O)); }
 		}
-		return Long;
+			else if (Pt == 6) // pictures, by the clock: the bus dark, dim, lit; the truck; people in cars; a yard
+		{
+			Long = 52.; static ACameraActor* Cam = nullptr; APlayerController* PC = Cast<APlayerController>(GetController()); static TArray<TWeakObjectPtr<ADHCar>> Cs; if (Stage == 0 && T > 1.) { St->bOwn = true; St->Prep.Add(TEXT("bus_own"), 1); St->Prep.Add(TEXT("bus_rack"), 1); St->Times.Add(TEXT("bus_x"), -4000.); St->Times.Add(TEXT("bus_y"), -3830.); St->Times.Add(TEXT("bus_z"), 5.); St->Times.Add(TEXT("bus_hp"), 90.f); Put(FVector(-4000., -2900., 100.), 0.f); Next(TEXT("bus")); return Long; }
+			if (Stage == 1 && T > 5.) { Truck->SetGround(FVector(-5400., -3830., 5.), FQuat::Identity); int32 I = 0; for (const TCHAR* K : { TEXT("sedan"), TEXT("coupe"), TEXT("wedge") }) { ADHCar* V = City->Spawn(K, FVector2D(-20. + I * 8., -38.3), FVector2D(1, 0), false, FLinearColor(.25f, .25f, .22f)); V->bStolen = V->bKeep = true; for (int32 S0 = 0; S0 < (I == 2 ? 2 : 4); S0++) { ADHPerson* P = ADHPerson::Make(this, Where(), 0.f, I * 4 + S0); P->SitIn(V, S0); } V->bDriven = false; V->bLightsOn = false; Cs.Add(V); I++; } Cam = GetWorld()->SpawnActor<ACameraActor>(FVector(0.), FRotator(0.)); Cam->GetCameraComponent()->SetConstraintAspectRatio(false); Cam->GetCameraComponent()->SetFieldOfView(65.f); Next(TEXT("cars")); }
+			if (!Cam) return Long; PC->SetViewTarget(Cam); St->Prep.Add(TEXT("bus_lamp"), T < 13. ? 0 : T < 17. ? 1 : 2); auto Look = [&](const FVector& E, const FVector& At) { Cam->SetActorLocationAndRotation(E, (At - E).Rotation()); }; auto Of = [&](int32 I, double Bk, double Sd, double Up) { const FVector C = Cs[I]->GetActorLocation(); Look(C + FVector(Bk, Sd, Up), C + FVector(0., 0., 40.)); };
+			if (T < 21.) Look(FVector(-2650., -4220., 260.), FVector(-3900., -3830., 130.)); else if (T < 25.) Look(Truck->GetActorLocation() + FVector(500., 520., 90.), Truck->GetActorLocation() + FVector(0, 0, 60.)); else if (T < 37.) { const int32 I = int32((T - 25.) / 4.); Of(I, -260., 330., 130.); } else { const FVector Yd = Tn->Frame(FIntPoint(1, -2)).TransformPosition(FVector(0., 0., 0.)); if (Stage == 2) { Put(Yd + FVector(3600., -3830., 100.), 0.f); Next(TEXT("yard")); } for (const auto& K : City->Posts) if (K.Key.X == 1 && K.Key.Y == -2) if (ADHPerson* Q = K.Value.Key.Get()) { Look(Q->GetActorLocation() + FVector(420., 150., 90.), Q->GetActorLocation() + FVector(0, 0, 30.)); break; } }
+		}
+	return Long;
 }
