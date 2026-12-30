@@ -78,6 +78,7 @@ public:
 	/** Forward speed in metres a second. */
 	float Speed = 0.f;
 	/** From the car's old space to the ground space of this actor, in centimetres. */
+	/** A lid or a door, by the name it has in cars.json. The body is one mesh until somebody opens something; then the pieces hang on hinges, until all is shut again. */ void Swing(const FString& Part, bool bOpen); bool IsOpen(const FString& Part) const { return Ajar.FindRef(Part).Value > 0.f; } void ShutAll(); bool bCut = false; UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Cuts; UPROPERTY() TObjectPtr<UPointLightComponent> TrunkLamp; TMap<FString, TPair<float, float>> Ajar; void Hinges(float Dt);
 	FVector Spot(const FVector& P) const { return FVector(-P.Z, P.X, P.Y) * 100. - FVector(0, 0, HullZ()); }
 private:
 public:

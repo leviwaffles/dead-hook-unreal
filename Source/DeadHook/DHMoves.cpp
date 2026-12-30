@@ -36,6 +36,7 @@ bool FDHMoves::Step(USkeletalMeshComponent* Mesh, float Dt, float S, bool bSit)
 	if (Limp > 0.f) { P.WL = P.WR = 0.f; P.Lean = Limp; P.Twist = 0.f; }
 	if (bSit && !bRide && Limp <= 0.f) P.Lean = -.16f; if (bWheel && bSit && !bPhone) { P.L = HandL - SeatOff; P.R = HandR - SeatOff; P.WL = P.WR = 1.f; P.Twist = 0.f; }
 	if (bRide && bSit) { P.L = HandL; P.R = HandR; P.WL = P.WR = 1.f; P.FL = FootL; P.FR = FootR; P.WF = 1.f; P.Lean = Stoop; P.Twist = 0.f; }
+	if (bSole && bSit && !bRide) { P.FL = SoleL; P.FR = SoleR; P.WF = 1.f; } bSole = false;
 	P.Lean -= Hurt * .35f; P.Twist += Hurt * HurtSide * .6f; P.FistL = P.FistR = Guard; if (bCarry) P.FistL = P.FistR = .3f; if ((bRide || bWheel) && bSit) P.FistL = P.FistR = .8f; P.Pin = FMath::Clamp((Weight[1] + Weight[2]) * 12.f, 0.f, 1.f); /* also at a slow walk: a part of the recorded way would show, and jump back with every round of the clip */
 	Fight = FMath::Max(FMath::Max(0.f, Fight - Dt), Blow ? 4.5f : bGuard ? 1.2f : 0.f); if (bEyes && !bSit && !bCarry && Limp <= 0.f)
 	{
@@ -57,7 +58,7 @@ bool FDHMoves::Step(USkeletalMeshComponent* Mesh, float Dt, float S, bool bSit)
 	}
 	Slip = FMath::Max(0.f, Slip - Dt); if (!Arm.IsEmpty() && !bSit && !bCarry && Limp <= 0.f) { Hold(P, Mesh, Dt); Legs = 0.f; bFeet = false; } else if (!bSit && !bCarry && Limp <= 0.f && !bAim && !bPhone) Fists(P, Mesh, Dt, S); else { bNow = false; W = Legs = 0.f; bFeet = false; }
 	if (Bow > 0.f) P.Lean += Bow; if (Fix > 0.f && Limp <= 0.f) { const double Off = Mesh->GetRelativeLocation().X * -.01; if (!FixL.IsZero()) { P.L = FixL + FVector(0, 0, Off); P.WL = Fix; P.FistL = FixFist; } if (!FixR.IsZero()) { P.R = FixR + FVector(0, 0, Off); P.WR = Fix; P.FistR = FixFist; } if (bEyes) P.Reach = 1.3f; }
-	A->Pose = P; return bLands;
+	if (Lie.IsValid()) { P = FDHPose(); P.Lie = Lie; if (LieT < 1.f && LieFrom.Num() == Lie->Num()) { LieT = FMath::Min(1.f, LieT + Dt / .7f); const float Kt = FMath::SmoothStep(0.f, 1.f, LieT); TSharedPtr<TArray<FTransform>> Mid = MakeShared<TArray<FTransform>>(*Lie); for (int32 I = 0; I < Mid->Num(); I++) (*Mid)[I].Blend(LieFrom[I], (*Lie)[I], Kt); if (Mid->Num() > 1) (*Mid)[1].AddToTranslation((*Mid)[0].InverseTransformVectorNoScale(FVector(0, 0, FMath::Sin(LieT * UE_PI) * LieHigh * 100.f))); P.Lie = Mid; } } A->Pose = P; return bLands;
 }
 
 void FDHMoves::Reel(USkeletalMeshComponent* Mesh, const FVector& Way, float Hard, const FString& Kind)

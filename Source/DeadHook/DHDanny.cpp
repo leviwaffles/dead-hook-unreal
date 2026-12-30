@@ -8,6 +8,8 @@
 #include "DHDocks.h"
 #include "DHDog.h"
 #include "DHGarage.h"
+#include "DHHaul.h"
+#include "DHWay.h"
 #include "DHKeep.h"
 #include "DHNick.h"
 #include "DHPerson.h"
@@ -219,9 +221,10 @@ bool UDHDanny::Walk(ADHPerson* D, const FVector& Dest, float Speed, float Dt, do
 		else if (InHall(A) && !InHall(Dest)) { Way.Add(In); Way.Add(Ex); } else if (!InHall(A) && InHall(Dest)) { Way.Add(Ex); Way.Add(In); } const ADHCar* By = !Now.IsEmpty() && List.Num() && List[0].Car.IsValid() ? List[0].Car.Get() : Along() ? Came.Get() : nullptr; if (Way.Num()) { TArray<FVector> Q0; Around(By, A, Way[0], Q0); Way.Insert(Q0, 0); } Around(By, Way.Num() ? Way.Last() : A, Dest, Way); Way.Add(Dest);
 	}
 	if (!Way.Num()) { WayTo = FVector(1e9); return false; } const FVector W = Way[0]; const double Q = FVector::Dist2D(A, W); if (Q < (Way.Num() > 1 ? 80. : R)) { if (Way.Num() == 1) { if (FMath::Abs(A.Z - W.Z) < 170.) { Way.Reset(); WayTo = FVector(1e9); return true; } } else { Way.RemoveAt(0); Near = 1e9; Late = 0.f; return false; } }
-	if (Q < Near - 25.) { Near = Q; Late = 0.f; } else Late += Dt; if (Late > 2.6f) { D->SetActorLocation(W + FVector(0, 0, 97.), false, nullptr, ETeleportType::TeleportPhysics); Late = 0.f; Near = 1e9; return false; }
+	const FVector G = Round.Next(D, W, Dt); if (Round.State == FDHWay::Search) { D->Mood = ADHPerson::Wait; D->Goal = FVector(1e9); return false; } if (!G.Equals(RoundTo, 60.)) { RoundTo = G; Near = 1e9; Late = 0.f; } const double Gq = FVector::Dist2D(A, G);
+	if (Gq < Near - 25.) { Near = Gq; Late = 0.f; if (Gq < 100.) Tries = 0; } else Late += Dt; if (Late > 1.6f && Round.State == FDHWay::Path && Tries < 2) { Tries++; Round.Reset(); Late = 0.f; Near = 1e9; return false; } if (Late > 2.6f) { Jumps++; Tries = 0; Round.Reset(); D->SetActorLocation(G + FVector(0, 0, 97.), false, nullptr, ETeleportType::TeleportPhysics); Late = 0.f; Near = 1e9; return false; } // caught somewhere: look again, and at last past it
 	if (ADHTown* Tn = ADHTown::Get(this)) for (ADHDoor* Dr : Tn->Doors) if (Dr && Dr->Kind != TEXT("roll") && Dr->Want < .5f && FVector::Dist(Dr->Middle(), D->GetActorLocation()) < 170.) Dr->Push(D->GetActorLocation(), 3.f);
-	if (D->Mood != ADHPerson::Go || !D->Goal.Equals(W, 1.)) D->GoTo(W, Speed); D->GoPace = Speed; return false;
+	if (D->Mood != ADHPerson::Go || !D->Goal.Equals(G, 1.)) { D->GoTo(G, Speed); if (Round.State == FDHWay::Path) D->Nigh = 25.f; } D->GoPace = Speed; return false;
 }
 
 // ---- out with the player ------------------------------------------------------------------------------------------------------
@@ -237,7 +240,7 @@ void UDHDanny::SetBase(bool bOn)
 int32 UDHDanny::PlaceFor(ADHPerson* X) const
 {
 	const FVector A = X->Lying(); const ADHBus* Bs = B(); if (S()->bOwn && AtHome(A) && !Base()) return K() && K()->Free() >= 0 ? 3 : 0; if (Bs && Bs->Own() && IsValid(Bs->Car) && Bs->Lv(TEXT("cage")) && Bs->Packed() < ADHBus::Most && (Base() || Came == Bs->Car) && FVector::Dist(Bs->Car->GetActorLocation(), A) < 10000.) return 2;
-	const ADHCar* V = Came.Get(); if (!V || V->Kind == TEXT("basebus") || FVector::Dist(V->GetActorLocation(), A) > 10500. || (V->IsBike() && (V->Laden || V->GetActorUpVector().Z < .8))) return 0; int32 M = 0; for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) M += It->Mood == ADHPerson::Stowed && It->LiesIn == V; return M < (V->IsBike() ? 1 : V->Kind == TEXT("tow") ? 3 : V->Mass > 2100.f ? 8 : 3) ? 1 : 0;
+	const ADHCar* V = Came.Get(); if (!V || V->Kind == TEXT("basebus") || FVector::Dist(V->GetActorLocation(), A) > 10500. || (V->IsBike() && (V->Laden || V->GetActorUpVector().Z < .8))) return 0; return V->IsBike() || FDHHaul::Room(V) > 0 ? 1 : 0;
 }
 /** Somebody the player put down, who still has to be tied, or to be brought away. */
 ADHPerson* UDHDanny::Target(ADHPerson* D, ADHNick* N) const
@@ -257,11 +260,11 @@ bool UDHDanny::Haul(ADHPerson* D, ADHNick* N, float Dt)
 	ADHPerson* X = Victim.Get(); if (!X) { Stage = 0; X = N->Body ? nullptr : Target(D, N); if (!X || (N->Car && FMath::Abs(N->Car->Speed) > 1.f && Along())) return false; Victim = X; Stage = 0; VicT = VicAge = 0.f; if (D->Mood == ADHPerson::Ride) D->StepOut(1.); if (!X->bTied) Shout(TEXT("I'll get them.")); }
 	VicT += Dt; VicAge += Dt; if ((Stage < 2 && X->Mood != ADHPerson::Down) || (Stage >= 2 && X->Mood != ADHPerson::Held) || N->Body == X) { Victim = nullptr; Stage = 0; Low(D, false); return true; }
 	auto Tie = [&] { if (!X->bTied) { X->bTied = true; X->bShaken = false; X->bFoe = false; X->bKeep = true; C()->Sound(TEXT("lock"), X->Lying(), .5f); UE_LOG(LogTemp, Display, TEXT("DANNY tied somebody up")); } }; ADHBus* Bs = B();
-	auto Load = [&] { X->bLoaded = true; if (X->Mood != ADHPerson::Held && To != 3) X->Pick(D->GetRootComponent()); const TCHAR* W = TEXT("nowhere"); if (To == 1 && Came.IsValid()) { X->Stow(Came.Get()); C()->Sound(TEXT("door_close"), Came->GetActorLocation(), .8f, .85f); W = TEXT("the car"); } else if (To == 2) { Bs->Take(X); W = TEXT("the bus"); } else if (To == 3) { const int32 R = K()->Free(); if (R >= 0) { K()->Put(X, R, true); W = TEXT("a room"); } else X->LayDown(D->GetActorLocation()); } UE_LOG(LogTemp, Display, TEXT("DANNY put them into %s"), W); Victim = nullptr; Stage = 0; Low(D, false); };
+	auto Load = [&] { X->bLoaded = true; if (X->Mood != ADHPerson::Held && To != 3) X->Pick(D->GetRootComponent()); const TCHAR* W = TEXT("nowhere"); if (To == 1 && Came.IsValid()) { X->Stow(Came.Get()); if (bLid) Came->ShutAll(); bLid = false; C()->Sound(TEXT("door_close"), Came->GetActorLocation(), .8f, .85f); W = TEXT("the car"); } else if (To == 2) { Bs->Take(X); W = TEXT("the bus"); } else if (To == 3) { const int32 R = K()->Free(); if (R >= 0) { K()->Put(X, R, true); W = TEXT("a room"); } else X->LayDown(D->GetActorLocation()); } UE_LOG(LogTemp, Display, TEXT("DANNY put them into %s"), W); Victim = nullptr; Stage = 0; Low(D, false); };
 	if (Along() && N->Car && FVector::Dist(N->Car->GetActorLocation(), D->GetActorLocation()) > 9900.) { Tie(); To = PlaceFor(X); if (To) Load(); else { Drop(); } return true; } // the player has driven off: he gets it done and is in the car
 	if (Stage == 0) { if (Walk(D, X->Lying() - FVector(0, 0, 15.), 4.8f, Dt, VicAge < 6.f ? 85. : 170.) || VicAge > 25.f) { Stage = 1; VicT = 0.f; D->Mood = ADHPerson::Wait; D->GetCharacterMovement()->StopMovementImmediately(); D->SetActorRotation(FRotator(0., (X->Lying() - D->GetActorLocation()).Rotation().Yaw, 0.)); Low(D, true); } }
 	else if (Stage == 1) { if (VicT > (X->bTied ? .5f : 1.8f)) { Tie(); Low(D, false); X->bTied = true; To = PlaceFor(X); Victim = nullptr; ADHPerson* O = Target(D, N); if (O && O != X && !O->bTied) { Stage = 0; return true; } if (!To || (To == 3 && Lain.FindRef(X) < 3.f)) { if (!To && Along() && Came.IsValid() && Full != Came) { Full = Came; Shout(TEXT("The car's full.")); } Stage = 0; return true; } Victim = X; X->Pick(D->GetRootComponent()); Stage = 2; VicT = 0.f; } }
-	else if (Stage == 2) { const FVector At = To == 3 ? ADHKeep::Stairs()[3] : To == 2 ? Bs->Door(1.) : Came.IsValid() ? Came->Trunk() : FVector(0); if (To == 1 && !Came.IsValid()) { Drop(); return true; } if (Walk(D, FVector(At.X, At.Y, To == 3 ? At.Z : D->GetActorLocation().Z - 91.), 3.5f, Dt, 110.) || VicT > 30.f) { Stage = 3; VicT = 0.f; D->Mood = ADHPerson::Wait; if (To == 2) C()->Sound(TEXT("door_open"), At, .8f, .75f); } }
+	else if (Stage == 2) { const FVector At = To == 3 ? ADHKeep::Stairs()[3] : To == 2 ? Bs->Door(1.) : Came.IsValid() ? Came->Trunk() : FVector(0); if (To == 1 && !Came.IsValid()) { Drop(); return true; } if (Walk(D, FVector(At.X, At.Y, To == 3 ? At.Z : D->GetActorLocation().Z - 91.), 3.5f, Dt, 110.) || VicT > 30.f) { Stage = 3; VicT = 0.f; D->Mood = ADHPerson::Wait; if (To == 2) C()->Sound(TEXT("door_open"), At, .8f, .75f); else if (To == 1 && Came.IsValid() && !Came->IsBike() && (bLid = FDHHaul::Ready(Came.Get()))) C()->Sound(TEXT("door_open"), At, .7f, .9f); } }
 	else if (VicT > .6f) Load();
 	return true;
 }
@@ -270,7 +273,7 @@ void UDHDanny::Follow(ADHPerson* D, ADHNick* N, float Dt)
 	const ADHBus* Bs = B(); ADHCar* Rd = Bs && Bs->bIn ? Bs->Car.Get() : N->Car.Get(); if (Rd && Rd->Kind != TEXT("citybus")) Came = Rd;
 	if (Rd)
 	{
-		if (D->Mood == ADHPerson::Ride) { if (D->Car != Rd) D->StepOut(1.); return; } bool bSeat = !(Rd->IsBike() && Rd->Laden); for (const ADHPerson* R : Rd->Riders) if (IsValid(R) && R != D && R->Seat == 1) bSeat = false; if (!bSeat) { if (NoSeat != Rd) { NoSeat = Rd; Shout(TEXT("There's no seat for me.")); } return; }
+		if (D->Mood == ADHPerson::Ride) { if (D->Car != Rd) D->StepOut(1.); return; } bool bSeat = !(Rd->IsBike() && Rd->Laden); for (const ADHPerson* R : Rd->Riders) if (IsValid(R) && R != D && R->Seat == 1) bSeat = false; if (!Rd->IsBike() && FDHHaul::In(Rd, TEXT("front")).Num()) bSeat = false; if (!bSeat) { if (NoSeat != Rd) { NoSeat = Rd; Shout(TEXT("There's no seat for me.")); } return; }
 		const FVector Q = Rd->OnGround(FVector(Rd->Size.Y + .5, 0., Rd->DriverAt.Z)); const double Gap = FVector::Dist2D(Q, D->GetActorLocation()); Chase = FMath::Abs(Rd->Speed) > 3.f || Gap < 700. ? Chase + Dt * (FMath::Abs(Rd->Speed) > 3.f ? 1.f : .8f) : 0.f; if ((Gap < 120. && FMath::Abs(Rd->Speed) < 4.f) || Chase > 2.5f || Gap > 3000.) { D->SitIn(Rd, 1); Chase = 0.f; if (Rd->IsBike()) Say(TEXT("on")); else C()->Sound(TEXT("door_close"), Rd->GetActorLocation(), .7f); return; } Walk(D, FVector(Q.X, Q.Y, D->GetActorLocation().Z - 91.), 5.f, Dt, 60.); return; // nobody is left behind
 	}
 	Chase = 0.f; if (D->Mood == ADHPerson::Ride) D->StepOut(1.); const FVector Me = N->Where(); const double Gp = FVector::Dist(Me, D->GetActorLocation()); if (Gp > 6000.) { D->SetActorLocation(Me - N->GetActorForwardVector() * 300., false, nullptr, ETeleportType::TeleportPhysics); return; } if (Gp > 320.) Walk(D, FVector(Me.X, Me.Y, Me.Z - 93.), Gp > 900. ? 5.f : 2.4f, Dt, 260.); else if (D->Mood == ADHPerson::Go) D->Mood = ADHPerson::Wait;
@@ -296,6 +299,11 @@ void UDHDanny::Tick(float Dt)
 	if (UDHFolk* Fo = UDHFolk::Get(this)) if (Fo->Posted()) { if (Along() || Base() || Send.Num()) Fo->Post(false); else { if (!Now.IsEmpty() && !bAway) Pause(); if (!bAway) return; } } // on the roof
 	const bool bCome = Along(); { ADHPerson* Foe = nullptr; for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) if (It->bFoe && It->Mood == ADHPerson::Fight && FVector::Dist(It->GetActorLocation(), D->GetActorLocation()) < 1200.) Foe = *It; if (Foe && D->Mood != ADHPerson::Ride) { if (Victim.IsValid()) Drop(); Pause(); D->Attack(Foe); } if (D->Mood == ADHPerson::Fight) return; } // a fight comes before everything
 	if (!N->Car && !(Bs && Bs->bIn)) { const FVector Q0 = N->Where() - FVector(0, 0, 93.); if (!Trail.Num() || FVector::Dist(Trail.Last(), Q0) > 80.) { if (Trail.Num() && FVector::Dist(Trail.Last(), Q0) > 600.) Trail.Reset(); Trail.Add(Q0); if (Trail.Num() > 90) Trail.RemoveAt(0); } }
+	if (ByBus() && FMath::Abs(Bs->Car->Speed) < 1.5f) // whoever sits in the bus goes home from the bus, wherever it stands
+	{
+		if (K()->AtBus()) { if (!Now.IsEmpty() && !bAway) Pause(); if (!K()->Walked() && D->Mood != ADHPerson::Ride) if (Walk(D, Bs->Door(1.2), 1.6f, Dt, 110.) && D->Mood == ADHPerson::Go) D->Mood = ADHPerson::Wait; return; }
+		if (Send.Num() && InBus(Send[0]) && C()->Wanted == 0) { SendT -= Dt; if (SendT <= 0.f && K()->Idle()) { SendT = 3.f; const int32 Id = Send[0]; Send.RemoveAt(0); K()->Hand(Id, true); if (K()->Idle()) Send.Reset(); /* no car can get here */ return; } }
+	}
 	const bool bRides = N->Car && Bs && N->Car == Bs->Car; if (bCome || (Base() && (bRides || Bs->bIn))) { if (Bs && Bs->bIn) Came = Bs->Car; if (N->Car) Came = N->Car; if (Haul(D, N, Dt)) return; if (!bCome && !List.Num()) { Follow(D, N, Dt); return; } if (bCome || bRides) { if (!Now.IsEmpty() && !bAway) Pause(); Follow(D, N, Dt); return; } }
 	if (Send.Num()) { SendT -= Dt; if (SendT <= 0.f && K()->Idle()) { SendT = 3.f; const int32 Id = Send[0]; Send.RemoveAt(0); K()->Hand(Id, true); } return; }
 	if (!bAway && Haul(D, N, Dt)) { if (!Now.IsEmpty()) Pause(); return; } if (List.Num()) { Work(D, Dt); if (!Now.IsEmpty()) return; } if (bAway || !Man()) return; D = Man();
@@ -312,19 +320,22 @@ void UDHDanny::Offers(ADHNick* N, TArray<FDHOffer>& E, TArray<FDHOffer>& F)
 }
 void UDHDanny::Hire() { TArray<UDHGarage::FRow> R; G()->Rows(R, false); for (const auto& Q : R) if (Q.Id == TEXT("hand")) { if (S()->Cash < Q.Cost) Tell(FString::Printf(TEXT("You need $%s to hire %s"), *UDHState::Money(Q.Cost), DName)); else if (G()->Buy(Q)) Shout(TEXT("Okay. Who goes home first?")); } }
 void UDHDanny::Show(FDHSheet& Q, bool bBack) { if (bBack) { Q.Rows.Add({ FString::Printf(TEXT("Back to %s"), DName), TEXT(""), TEXT(""), true, [this] { Page(); } }); Q.Cancel = [this] { Page(); }; } else Q.Cancel = [] {}; Y()->Ask(Q); }
+bool UDHDanny::InBus(int32 Id) const { const FDHGuest* X = S()->Guests.FindByPredicate([Id](const FDHGuest& Z) { return Z.Id == Id; }); return X && X->Room == ADHBus::Room; }
+bool UDHDanny::ByBus() const { const ADHPerson* D = Man(); const ADHBus* Bs = B(); return D && Hired() && Bs && Bs->Own() && IsValid(Bs->Car) && !Bs->Away() && !Bs->Busy() && !Victim.IsValid() && D->Mood != ADHPerson::Down && D->Mood != ADHPerson::Fight && (D->Car ? D->Car == Bs->Car : FVector::Dist(D->GetActorLocation(), Bs->Car->GetActorLocation()) < 2500.); }
+void UDHDanny::GiveBus() { Send.Reset(); Picked.Reset(); for (const FDHGuest& X : S()->Guests) if (!X.bPaid && X.Room == ADHBus::Room) Send.Add(X.Id); SendT = .5f; if (Send.Num()) Shout(TEXT("I'll walk them out.")); }
 void UDHDanny::Page(const FString& News)
 {
 	FDHSheet Q; Q.Title = DName; const ADHBus* Bs = B(); ADHKeep* Kp = K(); UDHState* St = S(); auto Row = [&](const FString& L, TFunction<void()> Do, const FString& R = FString(), const FString& U = FString()) { Q.Rows.Add({ L, R, U, bool(Do), Do }); }; if (!News.IsEmpty()) Row(News, nullptr);
 	const bool bOut = Along(); if (bOut) Row(Base() ? TEXT("Wait at the bus") : TEXT("Go back to the garage"), [this] { Come(false); }); else Row(TEXT("Come with me. You tie them up and load them"), [this] { Come(true); });
 	if (Bs && Bs->Own()) { if (Base()) Row(TEXT("Let's work out of the garage again"), [this] { SetBase(false); }); else Row(TEXT("The bus is our base for a while"), [this] { SetBase(true); }, TEXT(""), TEXT("He works from the bus. If you're beaten or arrested, you come to there and not at the garage")); if (!Bs->Away() && (Base() || Bs->bIn || FVector::Dist(Bs->Car ? Bs->Car->GetActorLocation() : FVector(1e8), C()->Nick()->Where()) < 2500.)) Row(TEXT("Run an errand on the motorcycle"), [this] { B()->Errands(); }); }
 	if (const ADHDog* Dg = ADHDog::Get(this)) if (Dg->Home()) Row(FString::Printf(TEXT("%s: %s"), *Dg->Called(), Dg->bOutside ? TEXT("with you") : Dg->Sulks() ? TEXT("sulking. Nobody has looked after him") : S()->Prep.FindRef(TEXT("dog_bus")) ? TEXT("in the bus, on his blanket") : TEXT("in his basket")), nullptr);
-	TArray<const FDHGuest*> All; for (const FDHGuest& X : St->Guests) if (!X.bPaid) All.Add(&X); int32 Sum = 0, M = 0; for (const FDHGuest* X : All) if (Picked.Contains(X->Id)) { Sum += Kp->PriceFor(X->Id, true); M++; }
-	if (Send.Num()) { Row(FString::Printf(TEXT("Bringing down: %d more"), Send.Num()), nullptr); Row(TEXT("Never mind"), [this] { Send.Reset(); Page(); }); } else if (!All.Num()) Row(TEXT("There is nobody to give back"), nullptr); else
+	TArray<const FDHGuest*> All; const bool bBy = ByBus(), bUp = !Base(); auto Can = [bBy, bUp](const FDHGuest& X) { return !X.bPaid && (X.Room == ADHBus::Room ? bBy : bUp); }; for (const FDHGuest& X : St->Guests) if (Can(X)) All.Add(&X); int32 Sum = 0, M = 0; const TCHAR* Dw = bUp ? TEXT("Bring down") : TEXT("Walk out"); for (const FDHGuest* X : All) if (Picked.Contains(X->Id)) { Sum += Kp->PriceFor(X->Id, true); M++; }
+	if (Send.Num()) { Row(FString::Printf(TEXT("%s: %d more"), bUp ? TEXT("Bringing down") : TEXT("Walking out"), Send.Num()), nullptr); Row(TEXT("Never mind"), [this] { Send.Reset(); Page(); }); } else if (!All.Num()) Row(TEXT("There is nobody to give back"), nullptr); else
 	{
-		if (M) Row(FString::Printf(TEXT("Bring down %s"), M == 1 ? TEXT("1 person") : *FString::Printf(TEXT("%d people"), M)), [this] { Send = Picked.Array(); Picked.Reset(); SendT = .5f; Shout(TEXT("I'll get them.")); }, TEXT("$") + UDHState::Money(Sum)); else Row(TEXT("Pick who goes, then send him"), nullptr); const bool bAll = M < All.Num(); Row(bAll ? TEXT("Pick everybody") : TEXT("Pick nobody"), [this, bAll] { Picked.Reset(); if (bAll) for (const FDHGuest& X : S()->Guests) if (!X.bPaid) Picked.Add(X.Id); Page(); });
+		if (M) Row(FString::Printf(TEXT("%s %s"), Dw, M == 1 ? TEXT("1 person") : *FString::Printf(TEXT("%d people"), M)), [this] { Send = Picked.Array(); Picked.Reset(); SendT = .5f; Shout(TEXT("I'll get them.")); }, TEXT("$") + UDHState::Money(Sum)); else Row(TEXT("Pick who goes, then send him"), nullptr); const bool bAll = M < All.Num(); Row(bAll ? TEXT("Pick everybody") : TEXT("Pick nobody"), [this, bAll, Can] { Picked.Reset(); if (bAll) for (const FDHGuest& X : S()->Guests) if (Can(X)) Picked.Add(X.Id); Page(); });
 		for (const FDHGuest* X : All) { const int32 Id = X->Id; Row((Picked.Contains(Id) ? TEXT("[ X ]   ") : TEXT("[    ]   ")) + X->Name, [this, Id] { if (!Picked.Remove(Id)) Picked.Add(Id); Page(); }, TEXT("$") + UDHState::Money(Kp->PriceFor(Id, true)), FString::Printf(TEXT("$%s if you drive"), *UDHState::Money(Kp->PriceFor(Id, false)))); } Row(TEXT("Drive somebody out yourself"), [this] { DrivePage(); });
 	}
-	WorkRows(Q); Q.Foot = bOut ? TEXT("He rides with you, ties up whoever you knock out and puts them in the car") : TEXT("Who goes back? He brings them to the yard, and that's safe. Driving them across town pays more, but it may be a trap"); Show(Q, false);
+	WorkRows(Q); Q.Foot = bOut ? TEXT("He rides with you, ties up whoever you knock out and puts them in the car") : !bUp ? TEXT("Who goes back? Somebody pulls up behind the bus for each of them, he walks them out, and that's safe. Keep the bus where it is") : TEXT("Who goes back? He brings them to the yard, and that's safe. Driving them across town pays more, but it may be a trap"); Show(Q, false);
 }
 void UDHDanny::WorkRows(FDHSheet& Q)
 {

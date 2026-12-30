@@ -229,6 +229,7 @@ void ADHBus::Cage()
 {
 	FDHSheet Q; ADHKeep* Kp = K(); UDHState* St = S(); Q.Title = TEXT("In the back"); int32 Sum = 0, Hungry = 0; TArray<const FDHGuest*> A; for (const FDHGuest& X : St->Guests) if (X.Room == Room) { A.Add(&X); if (!X.bPaid) Sum += Kp->Price(X, true); Hungry += X.Fed < .6f; } A.Sort([Kp](const FDHGuest& X, const FDHGuest& Z) { return Kp->Price(X) > Kp->Price(Z); });
 	if (Hungry) Q.Rows.Add({ TEXT("Pass food through"), FString::Printf(TEXT("%d hungry, %d plates"), Hungry, St->Food), TEXT("As far as it goes"), St->Food > 0, [this] { UDHState* X = S(); for (FDHGuest& E : X->Guests) if (E.Room == Room && E.Fed < .6f && X->Food > 0) { X->Food--; E.Fed = 1.f; E.Mood = FMath::Min(1.f, E.Mood + .12f); } X->Keep(); Cage(); } });
+	if (UDHDanny* Dn = UDHDanny::Get(this)) if (Sum > 0 && Dn->ByBus() && Kp->Idle()) Q.Rows.Add({ TEXT("Danny walks everybody out to whoever picks them up"), TEXT("$") + UDHState::Money(Sum), TEXT("One after the other. It's safe. Keep the bus where it is"), true, [Dn] { Dn->GiveBus(); } });
 	for (const FDHGuest* X : A) { const int32 Id = X->Id; Q.Rows.Add({ X->Name, X->bPaid ? FString(TEXT("nobody pays any more")) : TEXT("$") + UDHState::Money(Kp->Price(*X, true)), ADHKeep::MoodOf(*X), true, [Kp, Id] { Kp->Page(Id); } }); } if (!A.Num()) Q.Rows.Add({ TEXT("It's empty"), TEXT(""), TEXT("Carry somebody to the door, or have Danny pull them in"), true, [] {} }); Q.Foot = FString::Printf(TEXT("%d of %d. Worth $%s to somebody"), A.Num(), Most, *UDHState::Money(Sum)); Q.Cancel = [] {}; Y()->Ask(Q);
 }
 void ADHBus::Locker()
@@ -312,9 +313,14 @@ void ADHBus::Rack(float Dt)
 
 // ---- holes in the street ----------------------------------------------------------------------------------------------------------------
 /** Manhole covers in the streets that the subway runs under. */
+void ADHBus::Covers()
+{
+	const FVector Me = N()->Where(); static int32 Beat = 0; if (Lids.Num() && ++Beat % 20) return;
+	for (int32 I = 0; I < Lids.Num(); I++) if (Lids[I]) { const FHole& H = Holes[I]; Lids[I]->SetVisibility(!H.bIron && FVector::Dist2D(H.At, Me) < 7000.); } if (Holes.Num() && !Lids.Num()) for (const FHole& H : Holes) { UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this); M->SetupAttachment(RootComponent); M->SetMobility(EComponentMobility::Movable); M->SetUsingAbsoluteLocation(true); M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"))); M->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/Mat/P_steel.P_steel"))); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCastShadow(false); M->RegisterComponent(); M->SetWorldLocation(H.At); M->SetWorldScale3D(FVector(.72, .72, .03)); Lids.Add(M); }
+}
 void ADHBus::Hole()
 {
-	if (Holes.Num() || !ADHTown::Get(this)) return; double Last = -1e9; for (double Q = 0.; Q < UDHUnder::Loop; Q += 1.) { FVector A, D; UDHUnder::Track(Q, A, D); const double Ox = A.X - (ADHCity::CX + 132. * FMath::RoundToDouble((A.X - ADHCity::CX) / 132.)), Oy = A.Y - (ADHCity::CZ + 80. * FMath::RoundToDouble((A.Y - ADHCity::CZ) / 80.)); const bool bAv = FMath::Abs(Ox) < 3.2 && FMath::Abs(Oy) > 12., bSt = FMath::Abs(Oy) < 3.2 && FMath::Abs(Ox) > 12.; if (!(bAv || bSt) || Q - Last < 70.) continue; bool bNear = false; for (double Sn : UDHUnder::Stations) bNear |= FMath::Abs(Sn - Q) < 32.; if (bNear) continue; Last = Q; FHole& H = Holes.AddDefaulted_GetRef(); const FVector In1(-D.Y, D.X, 0.); H.At = FVector(A.X, A.Y, .02) * 100.; H.Low = FVector((A + In1 * 1.9).X, (A + In1 * 1.9).Y, -9.) * 100.; H.Yaw = D.Rotation().Yaw; } UE_LOG(LogTemp, Display, TEXT("BUS %d manholes over the subway"), Holes.Num());
+	if (Holes.Num() || !ADHTown::Get(this)) return; double Last = -1e9; for (double Q = 0.; Q < UDHUnder::Loop; Q += 1.) { FVector A, D; UDHUnder::Track(Q, A, D); const double Ox = A.X - (ADHCity::CX + 132. * FMath::RoundToDouble((A.X - ADHCity::CX) / 132.)), Oy = A.Y - (ADHCity::CZ + 80. * FMath::RoundToDouble((A.Y - ADHCity::CZ) / 80.)); const bool bAv = FMath::Abs(Ox) < 3.2 && FMath::Abs(Oy) > 12., bSt = FMath::Abs(Oy) < 3.2 && FMath::Abs(Ox) > 12.; if (!(bAv || bSt) || Q - Last < 70.) continue; bool bNear = false; for (double Sn : UDHUnder::Stations) bNear |= FMath::Abs(Sn - Q) < 32.; if (bNear) continue; Last = Q; FHole& H = Holes.AddDefaulted_GetRef(); const FVector In1(-D.Y, D.X, 0.); H.At = FVector(A.X, A.Y, .02) * 100.; H.Low = FVector((A + In1 * 1.9).X, (A + In1 * 1.9).Y, -9.) * 100.; H.Yaw = D.Rotation().Yaw; } UE_LOG(LogTemp, Display, TEXT("BUS %d manholes over the subway"), Holes.Num()); Irons();
 }
 const ADHBus::FHole* ADHBus::Under(const FVector& Q, double R) const { const FHole* B = nullptr; for (const FHole& H : Holes) { const double A = FVector::Dist2D(H.At, Q); if (A < R) { R = A; B = &H; } } return B; }
 
@@ -323,7 +329,7 @@ void ADHBus::Offers(ADHNick* Nk, TArray<FDHOffer>& E, TArray<FDHOffer>& F, bool 
 {
 	UDHState* St = S(); if (!St || !Y() || Y()->Night > 0 || Y()->Phase != ADHStory::Play) return; const FVector Me = Nk->Where(); ADHPerson* D = Danny();
 	if (Nk->Car && Keepable(Nk->Car) && FMath::Abs(Nk->Car->Speed) < 1.5f && C()->Wanted == 0) { ADHCar* V = Nk->Car; F.Add({ TEXT("Keep this bus"), .8f, -4., [this, V] { Keep(V); } }); return; }
-	if (!Own() || !IsValid(Car)) return; const bool bStop = FMath::Abs(Car->Speed) < 1.2f;
+	Manholes(Nk, E, bCarrying); if (!Own() || !IsValid(Car)) return; const bool bStop = FMath::Abs(Car->Speed) < 1.2f;
 	if (Nk->Car)
 	{
 		if (Nk->Car->IsBike() && Lv(TEXT("rack")) && !Bike && bStop && FMath::Abs(Nk->Car->Speed) < 2.f && FVector::Dist2D(Nk->Car->GetActorLocation(), L(0., 0., 5.9)) < 330.) { ADHCar* B = Nk->Car; F.Add({ TEXT("Put it on the rack"), .3f, -3., [this, B] { Load(B); } }); }
@@ -336,7 +342,6 @@ void ADHBus::Offers(ADHNick* Nk, TArray<FDHOffer>& E, TArray<FDHOffer>& F, bool 
 		if (Lv(TEXT("bunk"))) Spot(TEXT("Sleep"), 1.f, -.4, 1.35, .95, [this] { N()->Hp = 100.f; C()->Heat = 0.f; for (auto& H : S()->Heat) H.Value *= .5f; if (K()) K()->Slept(); S()->Keep(); C()->Tell(TEXT("Slept. It's still raining")); }); if (Lv(TEXT("cage"))) Spot(TEXT("Look in on them"), 0.f, 0., 2.35, .95, [this] { Cage(); }); if (Lv(TEXT("hatch"))) if (const FHole* H = Under(L(.1, 0., -.24), 320.)) { const FVector Lw = H->Low; const float Yw = H->Yaw; Spot(TEXT("Drop through the hatch"), .5f, .1, -.24, .8, [this, Lw, Yw] { Leave(false); FVector A = Lw; FHitResult Ht; if (GetWorld()->LineTraceSingleByObjectType(Ht, A + FVector(0, 0, 250.), A - FVector(0, 0, 500.), FCollisionObjectQueryParams(ECC_WorldStatic))) A = Ht.ImpactPoint; N()->Put(A + FVector(0, 0, 96.), Yw); C()->Sound(TEXT("clank"), A, .8f, .6f); C()->Heat = FMath::Min(C()->Heat, 1.f); UE_LOG(LogTemp, Display, TEXT("BUS dropped to %.1f"), A.Z * .01); }); } else Spot(TEXT("There's no hole under the hatch"), 0.f, .1, -.24, .55, [] {});
 		if (D && !Away()) Spot(TEXT("Talk to Danny"), 0.f, .7, -1.2, .8, [this] { if (UDHDanny* Dn = UDHDanny::Get(this)) Dn->Page(); }); F.Add({ TEXT("Step outside"), 0.f, 5., [this] { Leave(false); } }); return;
 	}
-	if (Me.Z < -300.) if (const FHole* H = Holes.Num() ? Under(Me, 420.) : nullptr) if (Me.Z < -700. && Lv(TEXT("hatch")) && !bCarrying) { const bool bBus = FVector::Dist2D(L(.1, 0., -.24), H->At) < 320. && bStop; const FVector A = H->At; E.Add({ bBus ? TEXT("Climb up into the bus") : TEXT("Climb out through the manhole"), .7f, -2., [this, bBus, A] { C()->Sound(TEXT("clank"), A, .7f, .7f); if (bBus) Enter(); else N()->Put(A + FVector(0, 0, 100.), 0.f); } }); }
 	if (!bCarrying && bStop && Lv(TEXT("cage"))) for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) // behind a car that stands by the bus: everybody in it goes across
 	{
 		ADHCar* V = *It; if (V == Car || V->bPuppet || V->GetVelocity().Size() > 60. || FVector::Dist2D(V->Trunk(), Me) > 190. || FMath::Abs(V->GetActorLocation().Z - Me.Z) > 250. || FVector::Dist(V->GetActorLocation(), Car->GetActorLocation()) > 2000.) continue; const TArray<ADHPerson*> L2 = Lying(V); if (!L2.Num()) continue; const int32 Fit = FMath::Min(L2.Num(), Most - Packed());
@@ -427,11 +432,10 @@ void ADHBus::LampsOut()
 
 void ADHBus::Tick(float Dt)
 {
-	Super::Tick(Dt); ADHTown* Tn = ADHTown::Get(this); if (!Tn || !Tn->Ready() || !C() || !N() || !S() || !Y() || !G()) return; Errand(Dt); Sign.Reset(); if (Y()->Night > 0 || !Own()) return; if (!IsValid(Car)) { Stand(); if (!IsValid(Car)) return; } Dress(Dt); if (!bRecalled) Recall(); LampsOut(); Rack(Dt); if (Lv(TEXT("hatch"))) Hole(); const FVector Me = N()->Where();
+	Super::Tick(Dt); ADHTown* Tn = ADHTown::Get(this); if (!Tn || !Tn->Ready() || !C() || !N() || !S() || !Y() || !G()) return; Errand(Dt); Sign.Reset(); Hole(); HoleWork(Dt); Covers(); if (Y()->Night > 0 || !Own()) return; if (!IsValid(Car)) { Stand(); if (!IsValid(Car)) return; } Dress(Dt); if (!bRecalled) Recall(); LampsOut(); Rack(Dt); const FVector Me = N()->Where();
 	Doorway(Dt);
 	Crowd(Dt); GrabWork(Dt); StripWork(Dt); Noise(Dt); if (N()->Car == Car) { if (Car->Gear && Car->Gear->Load) Sign = TEXT(""); }
 	if (ADHPerson* D = Danny()) if (D->Car == Car && D->Mood == ADHPerson::Ride && D->Seat == 1) { D->SetActorRelativeRotation(FRotator(0., -90., 0.)); }
 	Slow -= Dt; if (Slow > 0.f) return; Slow = .5f; const bool bLame = Car->Hp < 35.f && !Lv(TEXT("tires")); Car->Top = Speedy.Y * (1. + .1 * Lv(TEXT("engine"))) * (bLame ? .5 : 1.); if (Lv(TEXT("ram")) && N()->Car == Car) for (TActorIterator<ADHCar> It(GetWorld()); It; ++It) if (*It != Car && It->Beaten <= 2.f) It->Beaten = FVector::Dist2D(It->GetActorLocation(), Car->GetActorLocation()) < 1100. ? 2.f : 1.f;
-	for (int32 I = 0; I < Lids.Num(); I++) if (Lids[I]) { const FHole& H = Holes[I]; Lids[I]->SetVisibility(FVector::Dist2D(H.At, Me) < 7000.); } if (Holes.Num() && !Lids.Num()) for (const FHole& H : Holes) { UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this); M->SetupAttachment(RootComponent); M->SetMobility(EComponentMobility::Movable); M->SetUsingAbsoluteLocation(true); M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"))); M->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/Mat/P_steel.P_steel"))); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCastShadow(false); M->RegisterComponent(); M->SetWorldLocation(H.At); M->SetWorldScale3D(FVector(.72, .72, .03)); Lids.Add(M); }
 	if (bRecalled) Camp(); Keepsake += .5f; if (Keepsake > 5.f) { Keepsake = 0.f; Save(); }
 }

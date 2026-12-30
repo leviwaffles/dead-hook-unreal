@@ -13,4 +13,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dead Hook") static bool Dress(UStaticMesh* Mesh, const TArray<UMaterialInterface*>& Materials, bool bExactCollision);
 	/** Bones keep the length each person has; only the hips follow the animation, scaled. */
 	UFUNCTION(BlueprintCallable, Category = "Dead Hook") static int32 KeepBones(class USkeleton* Skeleton);
+	/** The joints of a body that falls: knees and elbows bend one way only, and the lower arms are there at all. */
+	UFUNCTION(BlueprintCallable, Category = "Dead Hook") static int32 Limber(class USkeletalMesh* Mesh);
 };

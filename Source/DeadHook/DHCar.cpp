@@ -112,6 +112,8 @@ void ADHCar::Nestle(AActor* Who, USkeletalMeshComponent* M, int32 Seat, FDHMoves
 	if (!Who || !M || IsBike() || Who->GetAttachParentActor() != this || (Kind == TEXT("basebus") && Seat > 0)) return; auto Old = [&](const TCHAR* B) { const FVector L = GetActorTransform().InverseTransformPositionNoScale(M->GetBoneLocation(B)); return FVector(L.Y, L.Z + HullZ(), -L.X) * .01; };
 	const FVector Hip = Old(TEXT("Bip01-Pelvis")), Head = Old(TEXT("Bip01-Head")); if ((Head - Hip).Size() < .3 || (Head - Hip).Size() > 1.2) return; FVector D = HipsAt(Seat) - Hip; D.Y -= FMath::Max(0., Head.Y + D.Y + .20 - (Size.Z - .07)); if (D.Size() > 3.) return;
 	const FVector Go = FVector(-D.Z, D.X, D.Y) * 100. * (Dt <= 0.f || D.Size() > .6 ? 1. : 1. - FMath::Exp(-Dt * 9.)); Who->SetActorRelativeLocation(Who->GetRootComponent()->GetRelativeLocation() + Go); const FVector O = Who->GetRootComponent()->GetRelativeLocation() - SeatAt(Seat); Mv.SeatOff = FVector(O.Y, O.Z, O.X) * .01;
+	// the shoes on the floor, which lies a quarter of a metre under every seat, and the knees wherever that puts them
+	const FVector H1 = Old(TEXT("Bip01-Pelvis")); auto Sole = [&](double Sd) { const FVector W = GetActorTransform().TransformPositionNoScale(Spot(FVector(H1.X + Sd, DriverAt.Y - .25 + .095, H1.Z - (Seat < 2 ? .68 : .50)))), Q = M->GetComponentTransform().InverseTransformPosition(W); return FVector(-Q.X, Q.Z, Q.Y) * .01; }; Mv.SoleL = Sole(-.12); Mv.SoleR = Sole(.12); Mv.bSole = true;
 }
 static TSharedPtr<FJsonObject> Spec(const FString& W) { const TSharedPtr<FJsonObject>* D = nullptr; return Book() && Book()->TryGetObjectField(W, D) ? (*D)->GetObjectField(TEXT("spec")) : nullptr; }
 int32 ADHCar::PayOf(const FString& W) { const auto S = Spec(W); double V = 300.; if (S) S->TryGetNumberField(TEXT("pay"), V); return int32(V); }
@@ -195,9 +197,32 @@ void ADHCar::Wheel(FDHMoves& M)
 {
 	const FQuat Tilt(FVector::XAxisVector, -.42); const double Tn = FMath::Clamp(-double(SteerNow) * 6., -1.15, 1.15), Up = DriverAt.Y - .48, T = Clock; M.bWheel = true; for (int32 I = 0; I < 2; I++) { const double O = I ? 1. : -1., A = (I ? .42 : PI - .42) + Tn; const FVector P = Wire > 0.f ? SteeringAt + FVector(O * .07 + FMath::Sin(T * 9. + O) * .012, -.20 + FMath::Sin(T * 13.) * .01, .03) : SteeringAt + Tilt.RotateVector(FVector(FMath::Cos(A) * .185, FMath::Sin(A) * .185, .035)); (I ? M.HandR : M.HandL) = FVector(P.X - DriverAt.X, P.Y - Up, DriverAt.Z - P.Z); }
 }
+void ADHCar::ShutAll() { for (auto& A : Ajar) A.Value.Value = 0.f; }
+void ADHCar::Swing(const FString& Part, bool bOpen)
+{
+	const TSharedPtr<FJsonObject> D = Data(Kind); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; if (!D || !D->TryGetArrayField(TEXT("parts"), A) || !A->ContainsByPredicate([&](const TSharedPtr<FJsonValue>& X) { return X->AsObject()->GetStringField(TEXT("name")) == Part; })) return; Ajar.FindOrAdd(Part, TPair<float, float>(0.f, 0.f)).Value = bOpen ? 1.f : 0.f; if (!bOpen || bCut) return;
+	auto Hang = [&](const FString& M) { UStaticMesh* Sm = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s_%s.%s_%s"), *Kind, *M, *Kind, *M), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!Sm) return false; UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this); C->SetupAttachment(Visual); C->SetStaticMesh(Sm); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); const TArray<FName> Sl = Sm->GetStaticMaterials().Num() ? C->GetMaterialSlotNames() : TArray<FName>(); for (int32 I = 0; I < Sl.Num(); I++) { const int32 B = Body->GetMaterialIndex(Sl[I]); if (B >= 0) C->SetMaterial(I, Body->GetMaterial(B)); } C->RegisterComponent(); Cuts.Add(C); return true; };
+	if (!Hang(TEXT("shell"))) { UE_LOG(LogTemp, Error, TEXT("No pieces for %s"), *Kind); Ajar.Reset(); return; } for (const auto& X : *A) Hang(FString::Printf(TEXT("part%d"), int32(X->AsObject()->GetNumberField(TEXT("tag"))))); bCut = true; Body->SetVisibility(false);
+	const TArray<TSharedPtr<FJsonValue>>* H = nullptr; if (D->TryGetArrayField(TEXT("hold"), H) && H->Num() > 3) // the bulb in a trunk: whoever lies in there can be seen at night
+	{
+		const double W = (*H)[0]->AsNumber(), F = (*H)[1]->AsNumber(), Z0 = (*H)[2]->AsNumber(), Z1 = (*H)[3]->AsNumber(); bool bLid = false; D->TryGetBoolField(TEXT("lid"), bLid); UPointLightComponent* L = NewObject<UPointLightComponent>(this); L->SetupAttachment(Hull); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(bLid ? 1.6f : 2.6f); L->SetLightColor(FLinearColor(1.f, .84f, .62f)); L->SetAttenuationRadius((1.5 + FMath::Max(.4, Z1 - Z0) * .6) * 100.); L->SetCastShadows(false); L->SetSourceRadius(2.f); L->SetRelativeLocation(Spot(FVector(W * .55, bLid ? FMath::Max(double(Belt) + .12, F + .9) : Size.Z - .25, bLid ? Z1 - .12 : FMath::Lerp(Z0, Z1, .7)))); L->SetVisibility(false); L->RegisterComponent(); TrunkLamp = L;
+	}
+}
+void ADHCar::Hinges(float Dt)
+{
+	const TSharedPtr<FJsonObject> D = Data(Kind); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; if (!D || !D->TryGetArrayField(TEXT("parts"), A)) return; if (FMath::Abs(Speed) > 1.5f || bPlayer) ShutAll(); bool bAny = false, bTail = false; int32 I = 0;
+	for (const auto& X : *A)
+	{
+		const TSharedPtr<FJsonObject> P = X->AsObject(); if (!Cuts.IsValidIndex(++I) || !Cuts[I]) continue; TPair<float, float>& Q = Ajar.FindOrAdd(P->GetStringField(TEXT("name")), TPair<float, float>(0.f, 0.f)); const float Was = Q.Key; Q.Key = FMath::FInterpConstantTo(Q.Key, Q.Value, Dt, Q.Value > 0.f ? 1.f / .55f : 1.f / .38f); const bool bDoor = P->GetStringField(TEXT("kind")) == TEXT("door"); bAny |= Q.Key > 0.f || Q.Value > 0.f; bTail |= !bDoor && Q.Key > .2f;
+		if (Was > 0.f && Q.Key <= 0.f) if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("door_close"), bDoor ? GetActorLocation() : Trunk(), .8f, bDoor ? 1.f : .82f); const double F = Q.Value > 0.f ? FMath::Sin(Q.Key * UE_HALF_PI) : Q.Key * Q.Key * (3. - 2. * Q.Key), An = P->GetNumberField(TEXT("angle")) * F; const auto& Pv = P->GetArrayField(TEXT("pivot")); const FVector At = FVector(Pv[0]->AsNumber(), Pv[2]->AsNumber(), Pv[1]->AsNumber()) * 100.; const FString Ax = P->GetStringField(TEXT("axis"));
+		if (Ax == TEXT("roll")) { const double S = FMath::Max(.05, 1. - An); Cuts[I]->SetRelativeScale3D(FVector(1., 1., S)); Cuts[I]->SetRelativeLocation(FVector(0., 0., At.Z * (1. - S))); } else { const FQuat R(Ax == TEXT("x") ? FVector::XAxisVector : FVector::ZAxisVector, -An); Cuts[I]->SetRelativeLocationAndRotation(At - R.RotateVector(At), R); }
+	}
+	if (TrunkLamp) TrunkLamp->SetVisibility(bTail); if (bAny) return; for (UStaticMeshComponent* C : Cuts) if (C) C->DestroyComponent(); Cuts.Reset(); if (TrunkLamp) TrunkLamp->DestroyComponent(); TrunkLamp = nullptr; Ajar.Reset(); bCut = false; Body->SetVisibility(true); // all shut: one mesh again
+}
+
 void ADHCar::Tick(float Dt)
 {
-	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .002f, .04f);
+	Super::Tick(Dt); if (bCut) Hinges(Dt); Dt = FMath::Clamp(Dt, .002f, .04f);
 	if (bStill || bAnchored) { Clock += Dt; Sounds(Dt); LastV = FVector(0); if (bDriven) Lamps(Brake); return; }
 	if (!bHitched && !bAnchored) if (ADHTown* T = ADHTown::Get(this)) { const bool bGround = T->Carries(GetActorLocation(), this); if (bGround == bAdrift) { bAdrift = !bGround; Freeze(bAdrift); } if (bAdrift) return; } // no street there yet: wait for it
 	Clock += Dt; Sounds(Dt); if (bPlayer || Blades.Num()) Wipe(Dt); if (bPlayer && !IsBike()) if (ADHCity* Cy = ADHCity::Get(this)) if (ADHNick* Nk = Cy->Nick()) if (Nk->Car == this) Wheel(Nk->Moving());

@@ -27,7 +27,7 @@ public:
 	ADHPerson* Test(int32 Look); int32 Count() const; int32 Free() const; static constexpr int32 Chair = 13; TArray<TWeakObjectPtr<ADHPerson>> Squad;
 	/** Something heard on the street, pinned to the wall; empty when there is nothing new. */
 	FString Heard();
-	/** For Danny. */ static TArray<FVector> Stairs(); static FVector Landing(int32 Room) { return DoorOf(Room) + FVector(0, Room < 5 ? -75. : 75., 0.); } static FVector Spot(int32 Room) { return Mid(Room); } int32 PriceFor(int32 Id, bool bYard) const { const FDHGuest* G = Guest(Id); return G ? Price(*G, bYard) : 0; } bool Idle() const { return Deal.Id == 0; } void Hand(int32 Id, bool bYard) { if (Id) Arrange(Id, bYard); else CallOff(); }
+	/** For Danny. */ static TArray<FVector> Stairs(); static FVector Landing(int32 Room) { return DoorOf(Room) + FVector(0, Room < 5 ? -75. : 75., 0.); } static FVector Spot(int32 Room) { return Mid(Room); } int32 PriceFor(int32 Id, bool bYard) const { const FDHGuest* G = Guest(Id); return G ? Price(*G, bYard) : 0; } bool Idle() const { return Deal.Id == 0; } /** Somebody comes to the bus for one of them; true in the second when they are being walked out. */ bool AtBus() const { return Deal.Id && Deal.bBus; } bool Walked() const { return Deal.Who.IsValid(); } void Hand(int32 Id, bool bYard) { if (Id) Arrange(Id, bYard); else CallOff(); }
 	void Begin(int32 Id); bool Talking() const { return AskId != 0; }
 private:
 	struct FLife { FString Do; float T = 0.f; float Late = 0.f; }; struct FMeet { int32 Id = 0, Pay = 0; FVector At = FVector(0); FVector2D Out = FVector2D(0, 1); bool bTrap = false, bCops = false, bYard = false, bBus = false, bSent = false, bWalks = false; float T = 0.f; TWeakObjectPtr<ADHPerson> Man, Who; FDHRide Ride; FVector Bus = FVector(0); };

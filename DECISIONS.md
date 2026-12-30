@@ -83,3 +83,11 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - **Seats.** People were set down by a fixed offset. Now the hips go to the seat and the head stays under the roof, for all 49 kinds of car.
 - **Yards.** The places come from the original (`Content/Data/people.json`): 5, 9 or 12 people by quality, never in sight when they appear.
 - **The tow truck** is dark red over cream again.
+
+## Hands on the cars, the bus as a place to pay, Danny's way round (after 6.0.0)
+- **Doors and lids** are cut out of the car meshes by `Tools/cuts.py` (the tag of a piece is in the red of its points) and brought in by `Tools/editor/cuts.py`. A car stays one mesh until something is opened; then the shell and the pieces take its place, with the same materials, until all is shut.
+- **Where people lie** (`DHHaul`) is the original's `haul.gd` and `limp.gd`: bed, back, back seat, front seat, as many as the measures of the car allow. The pose is worked out once, fitted into the walls of the car, and swung into from the shoulder.
+- **Feet in cars** are put on the floor, 0.25 m under the seat. **Bodies hit by a car** have loose, one-way joints (`Tools/editor/limber.py`), and leave with the legs first.
+- **Danny's way** (`DHWay`) is the original's `wayfinder.gd`; it knows slopes and won't step where there is no ground. Only after two tries is he put past what he is caught in.
+- **Ransom at the bus**: Danny walks people out one after the other, whether the player is inside, near, or gone.
+- **Manholes** can be used without the bus. Covers over the rails lead straight down; any other one leads through a drain to the nearest.
