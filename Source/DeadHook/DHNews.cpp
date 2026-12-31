@@ -21,7 +21,7 @@ static const TCHAR* SwapText = TEXT(R"PS(param([int]$Id, [string]$Root, [string]
 $ErrorActionPreference = 'Stop'
 $log = Join-Path $PSScriptRoot 'swap.log'; $bad = Join-Path $PSScriptRoot 'swap.failed'
 function Say($t) { try { Add-Content -LiteralPath $log -Value ((Get-Date -Format 'HH:mm:ss ') + $t) } catch {} }
-Set-Location -LiteralPath $env:SystemRoot
+Set-Location -LiteralPath $env:SystemRoot; [Environment]::CurrentDirectory = $env:SystemRoot
 for ($i = 0; $i -lt 240 -and (Get-Process -Id $Id -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
 $new = Join-Path $Stage 'Dead Hook'; $old = Join-Path $Stage 'old'; $done = @(); $ok = $true
 Say "into $Root"
@@ -116,7 +116,7 @@ void UDHNews::Install()
 {
 	if (State != Ready) return; const FString F = Home() / TEXT("swap.ps1"); FString More; if (Trying()) { More = TEXT("-Test"); FString Sv; if (FParse::Value(FCommandLine::Get(), TEXT("Save="), Sv)) More += TEXT(" -Save=") + Sv; if (FParse::Param(FCommandLine::Get(), TEXT("nullrhi"))) More += TEXT(" -nullrhi -nosound -unattended"); }
 	auto W = [](const FString& P) { return P.Replace(TEXT("/"), TEXT("\\")); }; FString A = FString::Printf(TEXT("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"%s\" -Id %u -Root \"%s\" -Stage \"%s\""), *W(F), FPlatformProcess::GetCurrentProcessId(), *W(Root()).TrimChar(TEXT('\\')), *W(Stage())); if (!More.IsEmpty()) A += FString::Printf(TEXT(" -More \"%s\""), *More);
-	FProcHandle H; if (FFileHelper::SaveStringToFile(SwapText, *F, FFileHelper::EEncodingOptions::ForceUTF8)) H = FPlatformProcess::CreateProc(*Sys(TEXT("WindowsPowerShell/v1.0/powershell.exe")), *A, true, true, true, nullptr, 0, nullptr, nullptr); if (!H.IsValid()) { Go(Failed, TEXT("Windows didn't start the update")); return; }
+	FProcHandle H; if (FFileHelper::SaveStringToFile(SwapText, *F, FFileHelper::EEncodingOptions::ForceUTF8)) H = FPlatformProcess::CreateProc(*Sys(TEXT("WindowsPowerShell/v1.0/powershell.exe")), *A, true, true, true, nullptr, 0, *Home(), nullptr); /* not in the folder that has to move */ if (!H.IsValid()) { Go(Failed, TEXT("Windows didn't start the update")); return; }
 	FPlatformProcess::CloseProc(H); UE_LOG(LogTemp, Display, TEXT("NEWS leaves for %s"), *Version); FPlatformMisc::RequestExit(false);
 }
 
