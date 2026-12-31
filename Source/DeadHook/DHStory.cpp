@@ -254,7 +254,7 @@ void ADHStory::Events(float Dt)
 		int32 In2 = 0; if (E->HasField(TEXT("loaded"))) for (const auto& G : Goods) if (IsValid(G.Value) && G.Value->LiesIn) In2++; const bool bNow = E->HasField(TEXT("t")) ? In >= Num(E, TEXT("t")) : E->HasField(TEXT("gone")) ? Gone >= Num(E, TEXT("gone")) : E->HasField(TEXT("left")) ? S->HasField(TEXT("at")) && Gap(Me, Spot(S)) < Num(E, TEXT("left")) : E->HasField(TEXT("loaded")) ? In2 >= int32(Num(E, TEXT("loaded"))) : false; if (bNow) { Fired.Add(I); Fire(E); if (S != St) return; }
 	}
 }
-void ADHStory::Offered(const FString& Text, const FVector& At, float R, float Hold, TFunction<void()> Do) { ADHNick* N = ADHCity::Get(this)->Nick(); const double D = FVector::Dist(N->Where(), At) * .01; if (R < 50.f && (D > R + .9 || N->Car)) return; Extra.Add({ Text, Hold, -5. + D * .1, Do }); }
+void ADHStory::Offered(const FString& Text, const FVector& At, float R, float Hold, TFunction<void()> Do) { ADHNick* N = ADHCity::Get(this)->Nick(); const double D = FVector::Dist(N->Where(), At) * .01; if (R < 50.f && (D > R + .9 || N->Car)) return; Extra.Add({ Text, Hold, -5. + D * .1, Do, R < 3.5f ? At : FVector(0) }); }
 void ADHStory::Offers(TArray<FDHOffer>& Out) { Out.Append(Extra); if (LentFor > 0.f) Out.Append(Lent); }
 void ADHStory::Ask(const FDHSheet& Q) { Sheet = Q; AskIn = .3f; if (!bAuto) if (UDHGarage* G = UDHGarage::Get(this)) G->Page = TEXT("ask"); }
 

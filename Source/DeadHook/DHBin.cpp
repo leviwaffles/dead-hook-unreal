@@ -144,7 +144,7 @@ void UDHBins::Offers(ADHNick* N, TArray<FDHOffer>& E, TArray<FDHOffer>& F)
 	{
 		const FVector L = Wagon->GetActorTransform().InverseTransformPosition(Me) * .01; const double Z = FMath::Abs(L.X); if (FMath::Abs(L.Y) < .75 && Z > ADHBin::Hl + .2 && Z < ADHBin::Hl + 1.7) { ADHBin* W = Wagon; auto Pull = [W, N] { if (IsValid(W)) W->Take(N); }; const TArray<ADHPerson*> On = W->In(); if (L.X * W->Front < 0. && On.Num()) { ADHPerson* P = On.Last(); E.Add({ TEXT("Take them off"), 0.f, 1.2, [N, P] { if (IsValid(P)) { P->Pick(N->GetRootComponent()); N->Body = P; } } }); F.Add({ TEXT("Pull from this end"), 0.f, 1.2, Pull }); } else E.Add({ TEXT("Pull the wagon"), 0.f, 1.2, Pull }); return; }
 	}
-	if (!B) return; const TCHAR* Nm = B->bWagon ? TEXT("wagon") : TEXT("dumpster");
+	if (!B) return; FDHOffer::To(B->GetActorLocation() + FVector(0, 0, 80.)); const TCHAR* Nm = B->bWagon ? TEXT("wagon") : TEXT("dumpster");
 	if (N->Body)
 	{
 		if (FDHHaul::Free(B) < 0) { E.Add({ TEXT("No room in there. Left click to throw"), 0.f, -1.4, [] {} }); return; }

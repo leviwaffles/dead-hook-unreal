@@ -389,6 +389,12 @@ bool ADHBus::Come(TArray<FVector>& Way) const
 static constexpr float FloodCd = 260.f;
 // ---- what he brought along ------------------------------------------------------------------------------------------------------------------
 ADHCar* ADHBus::Mate(int32 Id) const { for (const FMate& M : Mates) if (M.Is.Id == Id) return M.Car.Get(); return nullptr; }
+/** 1: something carries a car that stands at this spot. 0: it hung in the air, and the spot is now on the ground below. -1: nothing below at all. */
+static int32 Stands(const ADHCar* V, FVector& Spot)
+{
+	FHitResult H; FCollisionQueryParams Q(SCENE_QUERY_STAT(DHStands), false, V); FCollisionObjectQueryParams All(ECC_WorldStatic); All.AddObjectTypesToQuery(ECC_WorldDynamic); All.AddObjectTypesToQuery(ECC_PhysicsBody); All.AddObjectTypesToQuery(ECC_Vehicle); UWorld* W = V->GetWorld();
+	if (W->LineTraceSingleByObjectType(H, Spot + FVector(0, 0, 60.), Spot - FVector(0, 0, 60.), All, Q)) return 1; if (!W->LineTraceSingleByObjectType(H, Spot + FVector(0, 0, 60.), Spot - FVector(0, 0, 4000.), FCollisionObjectQueryParams(ECC_WorldStatic), Q)) return -1; Spot.Z = H.ImpactPoint.Z; return 0;
+}
 /** Notes who stands with the bus. What he drives off in keeps its old place until he parks it somewhere else. */
 void ADHBus::Camp()
 {
@@ -408,8 +414,8 @@ void ADHBus::Camp()
 		else
 		{
 			if (V->bPlayer || V->Sitter || V->bHitched) { if (V->bHitched || V->bPuppet) { Mates.RemoveAt(I); bNew = true; } continue; } const bool bLost = !Tn->Carries(V->GetActorLocation(), V) || V->GetVelocity().Z < -400.;
-			if (Hw == 0 && bLost && P.Z < O.Spot.Z - 300. && FVector::Dist2D(P, O.Spot) < 1500.) { V->SetGround(O.Spot + FVector(0, 0, 4.), O.Turn.Quaternion()); V->bAdrift = true; V->Freeze(true); continue; } if (bLost || V->bAdrift || V->GetVelocity().Size() > 60.) continue;
-			O.How = 0; O.Host = -1; const double Mv = FVector::Dist(P, O.Spot); if (Mv > 25.) { const bool bFar = FVector::Dist2D(P, Bs) > 6000. || FMath::Abs(P.Z - Bs.Z) > 500., bHome = (V->bMine || O.bTruck) && InYard(P) && !Hosts.Contains(V); if (Mv > 600. && (bFar || bHome)) { UE_LOG(LogTemp, Display, TEXT("BUS %s is parked somewhere else"), *V->Kind); Mates.RemoveAt(I); bNew = true; continue; } O.Spot = P; O.Turn = V->GetActorRotation(); bNew = true; }
+			if (Hw == 0 && bLost && P.Z < O.Spot.Z - 300. && FVector::Dist2D(P, O.Spot) < 1500.) { if (Stands(V, O.Spot) == 0) UE_LOG(LogTemp, Display, TEXT("BUS %s: its place hung in the air, now %.0f"), *V->Kind, O.Spot.Z); V->SetGround(O.Spot + FVector(0, 0, 4.), O.Turn.Quaternion()); V->bAdrift = true; V->Freeze(true); continue; } if (bLost || V->bAdrift || V->GetVelocity().Size() > 60.) continue;
+			O.How = 0; O.Host = -1; const double Mv = FVector::Dist(P, O.Spot); FVector Fl = P; if (Mv > 25. && Stands(V, Fl) == 1) { /* not where it hangs in the air for a moment */ const bool bFar = FVector::Dist2D(P, Bs) > 6000. || FMath::Abs(P.Z - Bs.Z) > 500., bHome = (V->bMine || O.bTruck) && InYard(P) && !Hosts.Contains(V); if (Mv > 600. && (bFar || bHome)) { UE_LOG(LogTemp, Display, TEXT("BUS %s is parked somewhere else"), *V->Kind); Mates.RemoveAt(I); bNew = true; continue; } O.Spot = P; O.Turn = V->GetActorRotation(); bNew = true; }
 		}
 		if (O.How) { O.Spot = P; O.Turn = V->GetActorRotation(); } bNew |= O.How != Hw;
 	}
@@ -422,7 +428,7 @@ void ADHBus::Recall()
 	for (int32 Turn = 0; Turn < 4; Turn++) for (const FDHCamp& O : All)
 	{
 		static const int32 Order[] = { 0, 1, 2, 3 }; if (O.How != Order[Turn] || Done.Contains(O.Id)) continue; Done.Add(O.Id); ADHCar* V = nullptr; if (O.bTruck) V = Ct->Truck; else if (O.Own >= 0) { if (Gr->Kept.IsValidIndex(O.Own) && IsValid(Gr->Kept[O.Own]) && Gr->Kept[O.Own]->Kind == O.Kind) V = Gr->Kept[O.Own]; if (!V) continue; } else if (!O.Kind.IsEmpty() && O.Kind != BUS) { V = Ct->Spawn(O.Kind, FVector2D(O.Spot) * .01, FVector2D(O.Turn.Vector()), O.bPolice, O.Colour); if (V) { V->Age = O.Age; V->Dirt = O.Dirt; V->Plate = O.Plate; V->Hp = O.Hp; V->Wear(O.Look); V->bStolen = true; V->bLocked = false; V->bAlarm = false; V->Show(); if (O.Kind == TEXT("tow") && St->Has(TEXT("second")) && !bSecond) { bSecond = true; if (UDHDanny* Dn = UDHDanny::Get(this)) Dn->Second(V); } } }
-		if (!IsValid(V) || Mates.ContainsByPredicate([&](const FMate& M) { return M.Car == V; }) || V->bPlayer) continue; auto Ground = [&] { FVector Sp = O.Spot; FQuat Tq = O.Turn.Quaternion(); FHitResult Gh; FCollisionQueryParams Gq(SCENE_QUERY_STAT(DHCampGround), false, V); if (IsValid(Car)) Gq.AddIgnoredActor(Car); if (O.How == 0 && GetWorld()->LineTraceSingleByObjectType(Gh, Sp + FVector(0, 0, 60.), Sp - FVector(0, 0, 700.), FCollisionObjectQueryParams(ECC_WorldStatic), Gq) && Sp.Z - Gh.ImpactPoint.Z > 25.) { Sp.Z = Gh.ImpactPoint.Z; Tq = FRotator(0., O.Turn.Yaw, 0.).Quaternion(); } /* he stood on another car: now he stands on the ground */ V->SetGround(Sp + FVector(0, 0, 4.), Tq); if (O.How == 0) Gr->Apart(V); V->Hull->SetPhysicsLinearVelocity(FVector(0)); V->bAdrift = true; V->Freeze(true); }; Ground();
+		if (!IsValid(V) || Mates.ContainsByPredicate([&](const FMate& M) { return M.Car == V; }) || V->bPlayer) continue; auto Ground = [&] { FVector Sp = O.Spot; FQuat Tq = O.Turn.Quaternion(); FHitResult Gh; FCollisionQueryParams Gq(SCENE_QUERY_STAT(DHCampGround), false, V); if (IsValid(Car)) Gq.AddIgnoredActor(Car); if (O.How == 0 && GetWorld()->LineTraceSingleByObjectType(Gh, Sp + FVector(0, 0, 60.), Sp - FVector(0, 0, 4000.), FCollisionObjectQueryParams(ECC_WorldStatic), Gq) && Sp.Z - Gh.ImpactPoint.Z > 25.) { Sp.Z = Gh.ImpactPoint.Z; Tq = FRotator(0., O.Turn.Yaw, 0.).Quaternion(); } /* he stood on another car: now he stands on the ground */ V->SetGround(Sp + FVector(0, 0, 4.), Tq); if (O.How == 0) Gr->Apart(V); V->Hull->SetPhysicsLinearVelocity(FVector(0)); V->bAdrift = true; V->Freeze(true); }; Ground();
 		if (O.How == 1 && V->IsBike() && Lv(TEXT("rack")) && !Bike) { V->bAdrift = false; V->SetHitched(true); V->bKeep = true; Bike = V; bLoad = true; RackT = 1.f; Up = UpWant = 1.f; }
 		else if (O.How == 2) { ADHCar* H = O.Host < 0 ? Car.Get() : Mate(O.Host); if (H && H->Gear && !H->Gear->Load) { V->bAdrift = false; H->Gear->Hang(V, O.End); } }
 		else if (O.How == 3) { ADHBike* B = Cast<ADHBike>(V); ADHCar* H = Mate(O.Host); if (B && H) { B->bAdrift = false; B->RollIn(H, true); if (IsValid(B->Aboard)) B->Rolled = .999f; else Ground(); } }

@@ -146,7 +146,7 @@ void ADHDog::Furnish()
 }
 void ADHDog::Offers(ADHNick* Nk, TArray<FDHOffer>& E, TArray<FDHOffer>& F)
 {
-	if (!bShown || Nk->Car || Nk->Carrying() || Y()->Night > 0 || Ride) return; const double G = FVector::Dist(GetActorLocation(), Nk->Where() - FVector(0, 0, 90.)); if (G > 170.) return;
+	if (!bShown || Nk->Car || Nk->Carrying() || Y()->Night > 0 || Ride) return; const double G = FVector::Dist(FDHOffer::To(GetActorLocation()), Nk->Where() - FVector(0, 0, 90.)); if (G > 170.) return;
 	if (!Home()) { if (Mood == TEXT("eat")) return; const float* W = St()->Times.Find(TEXT("dog")); if (Get(TEXT("last")) == Night(St()) + 1 && W && *W > 0.f) E.Add({ TEXT("He has eaten. He looks like he'd come back"), 0.f, 2.5, [] {} }); else if (Food().IsEmpty()) E.Add({ TEXT("He's hungry. The diner or the kitchen has something"), 0.f, 2.5, [] {} }); else E.Add({ TEXT("Give him the ") + Food(), 0.f, -1., [this] { Feed(); } }); return; }
 	if (Mood == TEXT("bite") || Mood == TEXT("chase") || Mood == TEXT("growl")) return; E.Add({ TEXT("Pet ") + Called(), 0.f, 2.2, [this] { static const TCHAR* L[] = { TEXT("Wet, warm, and glad about it"), TEXT("He leans his whole weight against your leg"), TEXT("He smells like the river. So do you"), TEXT("One back leg starts scratching the air") }; Mood = TEXT("pet"); T = 0.f; Body.Wag = 1.f; Body.Pose = TEXT("sit"); Y()->Tell(L[FMath::RandRange(0, 3)]); Set(TEXT("cared"), FMath::Max(Get(TEXT("cared")), Night(St()) - 1)); Sound(TEXT("dog_pant"), .4f); } }); F.Add({ Called() + (bOutside ? TEXT(": stay here, or more") : TEXT(": come along, or more")), 0.f, 2.2, [this] { Page(); } });
 }

@@ -5,7 +5,12 @@ class ADHCar; class ADHCity; class ADHNick; class ADHPerson; class ADHThing; cla
 using FDHJson = TSharedPtr<FJsonObject>;
 
 /** Something a key would do right now. The lowest rank wins; with a hold the key has to stay down that long. */
-struct FDHOffer { FString Text; float Hold = 0.f; double Rank = 0.; TFunction<void()> Do; };
+struct FDHOffer
+{
+	/** What the last distance was measured to. An offer made after that is about this place, and is only good with nothing solid between it and Nick (ADHNick::Offers). */
+	inline static FVector Here = FVector(0); static FVector To(const FVector& P) { return Here = P; } /** Of these only the place on the floor counts: they are as high as he is. */ static FVector Flat(const FVector& P) { Here = FVector(P.X, P.Y, 1e9); return P; } static FVector Any(const FVector& P) { Here = FVector(0); return P; } template <class T> static T* From(T* N) { Here = FVector(0); return N; }
+	FString Text; float Hold = 0.f; double Rank = 0.; TFunction<void()> Do; FVector At = Here;
+};
 struct FDHLine { FString Who, Text; };
 /** A page with a question on it: what the planning wall, a guard or a clerk wants to know. */
 struct FDHSheet { struct FRow { FString Left, Right, Under; bool bOn = true; TFunction<void()> Do; }; FString Title, Foot; TArray<FRow> Rows; TFunction<void()> Cancel; /** Which one the robot takes. */ int32 Pick = -1; /** Somebody stands there and waits: the world goes on. */ bool bTalk = false; };

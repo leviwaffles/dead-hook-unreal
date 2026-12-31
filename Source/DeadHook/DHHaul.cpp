@@ -230,7 +230,7 @@ FDHHaul::FSpot FDHHaul::Near(const ADHNick* N, bool bCarrying)
 }
 void FDHHaul::Offers(ADHNick* N, TArray<FDHOffer>& E, TArray<FDHOffer>& F)
 {
-	const FSpot S = Near(N, N->Body != nullptr);
+	const FSpot S = Near(N, N->Body != nullptr); if (S.Car) FDHOffer::To(S.Car->GetActorLocation() + FVector(0, 0, 40.));
 	if (N->Body)
 	{
 		const TCHAR* Th = TEXT(". Left click to throw"); if (!S.Car) { E.Add({ FString(TEXT("Put down")) + Th, 0.f, 9., [N] { N->DropIt(); } }); if (N->Body->bTied) F.Add({ TEXT("Let them go"), 0.f, 9., [N] { ADHPerson* B = N->Body; if (!B) return; N->Body = nullptr; const FVector At = N->GetActorLocation() + N->GetActorForwardVector() * 90. - FVector(0, 0, 91.); B->LayDown(At + FVector(0, 0, 91.)); B->bTied = false; B->bHis = false; B->bKeep = false; B->WakeUp(At); B->Scare(N->GetActorLocation(), 12.f); } }); return; }
