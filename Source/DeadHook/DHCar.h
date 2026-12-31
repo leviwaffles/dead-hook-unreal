@@ -88,4 +88,9 @@ public:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HeadMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> TailMat; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BeaconMat;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BarMats; UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> BarLights; UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Motor; UPROPERTY() TObjectPtr<class UAudioComponent> Yelp; UPROPERTY() TObjectPtr<class UAudioComponent> Bell; float Revs = 0.f, Pull = 0.f, Shift = 0.f, Quiet = 0.f; int32 Cog = 1; const TCHAR* EngineSort() const; UPROPERTY() TObjectPtr<class UAudioComponent> Siren; UPROPERTY() TObjectPtr<class UAudioComponent> Skid;
 	virtual void PoliceKit(); virtual void Sounds(float Dt); float Slip = 0.f;
+public: // ---- what shows on it. All places here are in the car's own space, metres: x right, y up, z back
+	FVector4 Dents[4] = { FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0) }, Blows[4] = { FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0) }; int32 DentI = 0; float HpSeen = 100.f, Bent[4] = {}; bool bWorn = false, LampOut[2] = {};
+	FVector Own(const FVector& World) const; void Dent(const FVector& At, float Much); /** True when the glass falls out. */ bool Smash(const FVector& At, float Hard); /** The glass nearest to a place on the body. */ FVector Glass(const FVector& At, double Up = -1.) const;
+	/** Seconds since another car pushed against it: until then it cannot be thrown up or over. */ float Bumped = 0.f, WasUp = 0.f; bool bAloft = false; UFUNCTION() void Touched(UPrimitiveComponent* Mine, AActor* Other, UPrimitiveComponent* Its, FVector Force, const FHitResult& H); void Hold(float Dt);
+	void Impact(float Hit, const FVector& Dir); void Mend(); bool Marked() const { return Dents[0].W > 0. || Blows[0].W > 0.; } FString Marks() const; void Wear(const FString& M); void Crumple(); void Watch();
 };

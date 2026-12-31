@@ -1,5 +1,6 @@
 // What Nick sees: through his eyes, from behind, over the shoulder; and in a car from behind, further back, the driver's seat, the bonnet, the bumper and the front wheel.
 #include "DHNick.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "DHFolk.h"
 #include "DHBike.h"
 #include "DHCar.h"
@@ -27,6 +28,12 @@ FVector ADHNick::Clear(const FVector& From, const FVector& To, float Gap, bool b
 void ADHNick::SetShot(int32 I) { if (Car) { CarShot = FMath::Clamp(I, 1, 6); LookX = LookY = 0.f; } else FootShot = FMath::Clamp(I, 1, 3); }
 bool ADHNick::Outside() const { return Car ? CarShot != 3 : Eyes > .2f; }
 
+void ADHNick::Smearing(const FQuat& Look)
+{
+	const FRotator D = (WasLook.Inverse() * Look).Rotator(); WasLook = Look; const UDHState* St = UDHState::Get(this); const bool bOn = St && St->bBlur; const double Span = FMath::Max(.3, FMath::DegreesToRadians(double(FovNow))); FVector2D B(FMath::DegreesToRadians(D.Yaw) / (Span * 1.78) * .42, -FMath::DegreesToRadians(D.Pitch) / Span * .42); const double L = B.Size(); if (!bOn || L > .4) B = FVector2D(0); else if (L > .035) B *= .035 / L;
+	const float Rush = bOn && Car ? FMath::Clamp(FMath::Abs(Car->Speed) - 9.f, 0.f, 22.f) / 22.f * .05f : 0.f; if (!Smear) { UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Mat/M_Smear.M_Smear"), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!M) return; Smear = UMaterialInstanceDynamic::Create(M, this); }
+	const bool bAny = B.Size() > .0006 || Rush > .001f; if (bAny) { Smear->SetVectorParameterValue(TEXT("smear"), FLinearColor(B.X, B.Y, Rush, 0.f)); } Eye->AddOrUpdateBlendable(Smear, bAny ? 1.f : 0.f);
+}
 void ADHNick::CalcCamera(float Dt, FMinimalViewInfo& Out)
 {
 	Super::CalcCamera(Dt, Out); if (Seen == GFrameCounter) { Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; return; } Seen = GFrameCounter; Dt = FMath::Clamp(Dt, 0.f, .1f); if (const UDHFolk* Fo = UDHFolk::Get(this)) if (Fo->bWatch) { const float Tw = GetWorld()->GetTimeSeconds(); View = FTransform(FRotator(Fo->Pitch + .05 * FMath::Sin(Tw * 1.3), Fo->Yaw + .06 * FMath::Sin(Tw * .9), 0.), UDHFolk::Eye()); ViewFov = Fo->Fov; Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; return; }
@@ -34,10 +41,10 @@ void ADHNick::CalcCamera(float Dt, FMinimalViewInfo& Out)
 	for (float Left = Dt; Left > 0.f;) { const float H = FMath::Min(Left, .008f); KickV += (KickP * -170. - KickV * 17.) * H; KickP += KickV * H; Left -= H; }
 	if ((Car != nullptr) != bWasCar) { bWasCar = Car != nullptr; if (bSeenOnce) { Blend = 0.f; BlendFrom = View; } if (Car) { Chase = Car->GetActorRotation().Yaw; Surge = SwingBy = FarBack = 0.f; WasSpeed = Car->Speed; Bob = FVector(0); } else EyeZ = -1e9; }
 	FTransform G = Car ? FromCar(Dt, Want) : FromFeet(Dt, Want); if (Blend < 1.f) { Blend = FMath::Min(1.f, Blend + Dt / .6f); const float K = FMath::SmoothStep(0.f, 1.f, Blend); G = FTransform(FQuat::Slerp(BlendFrom.GetRotation(), G.GetRotation(), K), FMath::Lerp(BlendFrom.GetLocation(), G.GetLocation(), double(K))); }
-	const float S = FMath::Min(1.2f, Shake) * FMath::Min(1.2f, Shake); const FVector J = FVector(Noise(Clock * 19., 0.), Noise(Clock * 19., 40.), Noise(Clock * 15., 80.)) * S; const FQuat Q = G.GetRotation() * FRotator(FMath::RadiansToDegrees(J.X * .09 + KickP.X), FMath::RadiansToDegrees(J.Y * .08 - KickP.Y), FMath::RadiansToDegrees(J.Z * .12 - KickP.Z)).Quaternion();
+	const float S = FMath::Min(1.2f, Shake) * FMath::Min(1.2f, Shake) * (UDHState::Get(this) ? UDHState::Get(this)->Jolt : 1.f); const FVector J = FVector(Noise(Clock * 19., 0.), Noise(Clock * 19., 40.), Noise(Clock * 15., 80.)) * S; const FQuat Q = G.GetRotation() * FRotator(FMath::RadiansToDegrees(J.X * .09 + KickP.X), FMath::RadiansToDegrees(J.Y * .08 - KickP.Y), FMath::RadiansToDegrees(J.Z * .12 - KickP.Z)).Quaternion();
 	View = FTransform(Q, G.GetLocation() + Q.RotateVector(FVector(-J.Z, J.X, J.Y) * 10.)); FovNow = bSeenOnce ? FMath::Lerp(FovNow, Want, Ease(Dt, 5.f)) : Want; bSeenOnce = true; EyeRel = View.GetRelativeTransform(GetActorTransform());
 	ViewFov = FMath::RadiansToDegrees(2.f * FMath::Atan(16.f / 9.f * FMath::Tan(FMath::DegreesToRadians(FovNow * 9.f / 16.f * 1.12f) * .5f))); // the setting has always been counted this way
-	Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; Out.PerspectiveNearClipPlane = Car && Car->IsBike() && CarShot == 3 ? 30.f : 4.5f; if (bTorch && (Car || Hp <= 0.f)) bTorch = false; if (Torch->IsVisible() != bTorch) { Torch->SetVisibility(bTorch); Torch->SetWorldRotation(Out.Rotation); } if (bTorch) { const FQuat Tq = FQuat::Slerp(Torch->GetComponentQuat(), (Out.Rotation + FRotator(-2.9f, 0.f, 0.f)).Quaternion(), 1.f - FMath::Exp(-GetWorld()->GetDeltaSeconds() * 16.f)); const FVector From = FootShot == 2 ? Out.Location : GetActorLocation() + FVector(0, 0, 62.); Torch->SetWorldLocationAndRotation(From + Tq.RotateVector(FVector(25., -18., -22.)), Tq); } Eye->SetWorldLocationAndRotation(Out.Location, Out.Rotation);
+	Smearing(G.GetRotation()); Out.Location = View.GetLocation(); Out.Rotation = View.Rotator(); Out.FOV = ViewFov; Out.PerspectiveNearClipPlane = Car && Car->IsBike() && CarShot == 3 ? 30.f : 4.5f; if (bTorch && (Car || Hp <= 0.f)) bTorch = false; if (Torch->IsVisible() != bTorch) { Torch->SetVisibility(bTorch); Torch->SetWorldRotation(Out.Rotation); } if (bTorch) { const FQuat Tq = FQuat::Slerp(Torch->GetComponentQuat(), (Out.Rotation + FRotator(-2.9f, 0.f, 0.f)).Quaternion(), 1.f - FMath::Exp(-GetWorld()->GetDeltaSeconds() * 16.f)); const FVector From = FootShot == 2 ? Out.Location : GetActorLocation() + FVector(0, 0, 62.); Torch->SetWorldLocationAndRotation(From + Tq.RotateVector(FVector(25., -18., -22.)), Tq); } Eye->SetWorldLocationAndRotation(Out.Location, Out.Rotation);
 }
 
 FTransform ADHNick::FromFeet(float Dt, float& Want)

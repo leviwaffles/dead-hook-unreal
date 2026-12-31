@@ -37,6 +37,7 @@ static UBodySetup* Solids(UObject* On, const TArray<TPair<FTransform, FVector>>&
 }
 
 // ---- one set, somewhere ----------------------------------------------------------------------------------------------
+UDHBoxes* UDHBoxes::Hang(AActor* On, const TArray<TPair<FTransform, FVector>>& Bx) { UDHBoxes* C = NewObject<UDHBoxes>(On); C->Setup = Solids(C, Bx); for (const auto& Q : Bx) C->Around += FBox(Q.Value * -.5, Q.Value * .5).TransformBy(Q.Key); C->SetupAttachment(On->GetRootComponent()); C->RegisterComponent(); return C; }
 ADHPiece::ADHPiece() { RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); RootComponent->SetMobility(EComponentMobility::Movable); }
 template <class T> static T* Hang(AActor* A, const FTransform& At, bool bStatic) { T* C = NewObject<T>(A); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(A->GetRootComponent()); C->SetRelativeTransform(At); return C; }
 

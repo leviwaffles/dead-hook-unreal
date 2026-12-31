@@ -1,4 +1,5 @@
 #include "DHPaper.h"
+#include "DHDanny.h"
 #include "DHWords.h"
 #include "DHCity.h"
 #include "DHNick.h"
@@ -104,7 +105,10 @@ void UDHPaper::Watch()
 int32 UDHPaper::Out() const { int32 N = 0; for (const FLamp& L : All) N += L.bOff; return N; }
 void UDHPaper::Pull(bool bOn)
 {
-	if (bDark == bOn || (DarkT < 1.f)) return; UDHState* S = UDHState::Get(this); ADHStory* Y = ADHStory::Get(this); S->Prep.Add(TEXT("blackout"), bOn ? 1 : 0); S->Keep(); if (!bOn) { Y->Tell(TEXT("Everything is as it was")); return; } TArray<FString> L; if (!S->Level(TEXT("floods"))) L.Add(TEXT("floodlights")); if (!S->Level(TEXT("tunnel"))) L.Add(TEXT("the shelf")); if (!S->Level(TEXT("bridges"))) L.Add(TEXT("the bridges")); FString M; for (int32 I = 0; I < L.Num(); I++) M += (I ? I == L.Num() - 1 ? TEXT(" and ") : TEXT(", ") : TEXT("")) + L[I]; Y->Tell(TEXT("Everything is dark and locked") + (M.IsEmpty() ? FString() : TEXT(". Not bought yet: ") + M));
+	if (bDark == bOn || (DarkT < 1.f)) return; UDHState* S = UDHState::Get(this); ADHStory* Y = ADHStory::Get(this); S->Prep.Add(TEXT("blackout"), bOn ? 1 : 0); S->Keep(); if (!bOn) { Y->Tell(TEXT("Everything is as it was")); return; } TArray<FString> L; if (!S->Level(TEXT("floods"))) L.Add(TEXT("floodlights")); if (!S->Level(TEXT("tunnel"))) L.Add(TEXT("the shelf")); if (!S->Level(TEXT("bridges"))) L.Add(TEXT("the bridges")); FString M; for (int32 I = 0; I < L.Num(); I++) M += (I ? I == L.Num() - 1 ? TEXT(" and ") : TEXT(", ") : TEXT("")) + L[I]; { // and whoever works in there has something to say about it
+		TWeakObjectPtr<UDHPaper> Me = this; FTimerHandle H; GetWorld()->GetTimerManager().SetTimer(H, [Me] { if (!Me.IsValid() || !Me->bDark) return; const UDHGarage* G = UDHGarage::Get(Me.Get()); const ADHPerson* D = G ? G->Danny.Get() : nullptr; ADHKeep* Kp = ADHKeep::Get(Me.Get()); UDHDanny* Dn = UDHDanny::Get(Me.Get()); if (!Dn || !Dn->Hired() || !IsValid(D) || D->Mood == ADHPerson::Down || !ADHKeep::InHouse(D->GetActorLocation()) || (Kp && Kp->Raided())) return; static const TCHAR* W[] = { TEXT("That's not funny. I was on the ladder."), TEXT("Who did that? I'm holding a hammer in the dark."), TEXT("My heart is on the floor. Somebody step around it.") }; if (const ADHNick* Nk = ADHCity::Get(Me.Get())->Nick()) if (FVector::Dist(D->GetActorLocation(), Nk->Where()) < 3000.) ADHStory::Get(Me.Get())->Say(TEXT("DANNY"), W[FMath::RandRange(0, 2)]); }, 3.4f, false);
+	}
+	Y->Tell(TEXT("Everything is dark and locked") + (M.IsEmpty() ? FString() : TEXT(". Not bought yet: ") + M));
 }
 /** Every lamp of the garage and the floor above it, nearest to the switch first. */
 void UDHPaper::Gather()

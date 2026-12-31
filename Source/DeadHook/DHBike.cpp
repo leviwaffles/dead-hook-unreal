@@ -1,4 +1,6 @@
 #include "DHBike.h"
+#include "DHHaul.h"
+#include "TimerManager.h"
 #include "DHCity.h"
 #include "DHNick.h"
 #include "DHPerson.h"
@@ -138,16 +140,17 @@ ADHCar* ADHBike::TruckAhead() const
 	return Best;
 }
 
-void ADHBike::RollIn(ADHCar* V)
+void ADHBike::ShutBack(ADHCar* V, float After) { TWeakObjectPtr<ADHCar> W = V; FTimerHandle H; GetWorld()->GetTimerManager().SetTimer(H, [W] { if (W.IsValid()) FDHHaul::Back(W.Get(), false); }, After, false); }
+void ADHBike::RollIn(ADHCar* V, bool bThere)
 {
 	FTransform At; if (!Room(V, At)) return; ADHCity* C = ADHCity::Get(this); if (C) if (ADHNick* N = C->Nick()) if (N->Car == this) N->GetOut(true); if (Laden && IsValid(Laden)) { ADHPerson* L = Laden; Laden = nullptr; L->LayDown(GetActorLocation() + FVector(0, 0, 40.)); }
-	Stood = At; Aboard = V; bIn = true; Rolled = 0.f; bKeep = true; bLightsOn = false; SetHitched(true); RolledFrom = GetActorTransform().GetRelativeTransform(V->GetActorTransform()); RolledFrom.SetScale3D(FVector(1.)); AttachToComponent(V->Hull, FAttachmentTransformRules::KeepWorldTransform); if (C) C->Sound(TEXT("clank"), GetActorLocation(), .5f, .6f);
+	Stood = At; Aboard = V; bIn = true; Rolled = 0.f; bKeep = true; bLightsOn = false; const bool bDid = !bThere && FDHHaul::Back(V, true); if (bDid) { Rolled = -.5f; ShutBack(V, 2.3f); } SetHitched(true); RolledFrom = GetActorTransform().GetRelativeTransform(V->GetActorTransform()); RolledFrom.SetScale3D(FVector(1.)); AttachToComponent(V->Hull, FAttachmentTransformRules::KeepWorldTransform); if (C) C->Sound(TEXT("clank"), GetActorLocation(), .5f, .6f);
 }
 
 void ADHBike::RollOut()
 {
 	ADHCar* V = Aboard; Aboard = nullptr; bIn = false; Rolled = 0.f; DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); FVector G = GetActorLocation(); FQuat Q = FRotator(0., GetActorRotation().Yaw, 0.).Quaternion();
-	if (IsValid(V)) { Q = FRotator(0., V->GetActorRotation().Yaw, 0.).Quaternion(); const double Back = V->Size.X * .5 + Size.X * .5 + .25; const FVector Tries[] = { FVector(0., .4, Back + (V->Kind == TEXT("tow") ? .7 : 0.)), FVector(V->Size.Y + .8, .4, 1.), FVector(-V->Size.Y - .8, .4, 1.) }; G = V->OnGround(Tries[0]); for (const FVector& T : Tries) { const FVector P = V->OnGround(T); FCollisionQueryParams Qp(SCENE_QUERY_STAT(DHBikeOut), false, this); Qp.AddIgnoredActor(V); if (!GetWorld()->OverlapBlockingTestByChannel(P + FVector(0, 0, 50.), Q, ECC_Vehicle, FCollisionShape::MakeBox(FVector(Size.X * 45., 25., 25.)), Qp)) { G = P; break; } } }
+	if (IsValid(V)) { if (FDHHaul::Back(V, true)) ShutBack(V, 1.8f); Q = FRotator(0., V->GetActorRotation().Yaw, 0.).Quaternion(); const double Back = V->Size.X * .5 + Size.X * .5 + .25; const FVector Tries[] = { FVector(0., .4, Back + (V->Kind == TEXT("tow") ? .7 : 0.)), FVector(V->Size.Y + .8, .4, 1.), FVector(-V->Size.Y - .8, .4, 1.) }; G = V->OnGround(Tries[0]); for (const FVector& T : Tries) { const FVector P = V->OnGround(T); FCollisionQueryParams Qp(SCENE_QUERY_STAT(DHBikeOut), false, this); Qp.AddIgnoredActor(V); if (!GetWorld()->OverlapBlockingTestByChannel(P + FVector(0, 0, 50.), Q, ECC_Vehicle, FCollisionShape::MakeBox(FVector(Size.X * 45., 25., 25.)), Qp)) { G = P; break; } } }
 	FHitResult H; if (GetWorld()->LineTraceSingleByObjectType(H, G + FVector(0, 0, 80.), G - FVector(0, 0, 400.), FCollisionObjectQueryParams(ECC_WorldStatic))) G = H.ImpactPoint; SetGround(G + FVector(0, 0, 4.), Q); SetHitched(false); Hull->SetPhysicsLinearVelocity(FVector(0)); Hull->SetPhysicsAngularVelocityInRadians(FVector(0)); LastV = FVector(0); Lean = Alone = 0.f; if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("clank"), G, .5f, .7f);
 }
 
@@ -156,7 +159,7 @@ void ADHBike::Riding_(float Dt)
 {
 	if (!IsValid(Aboard)) { RollOut(); return; } Speed = YawRate = 0.f; Foot = Bar = Lean = 0.f; if (Rolled < 1.f)
 	{
-		Rolled = FMath::Min(1.f, Rolled + Dt / 1.1f); FTransform T; T.Blend(RolledFrom, Stood, FMath::SmoothStep(0.f, 1.f, Rolled)); FVector P = T.GetLocation(); P.Z = FMath::Lerp(RolledFrom.GetLocation().Z, Stood.GetLocation().Z, double(FMath::SmoothStep(.1f, .6f, Rolled))) + FMath::Sin(Rolled * PI) * 6.; if (Rolled >= 1.f) { T = Stood; P = Stood.GetLocation(); if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("clank"), GetActorLocation(), .4f, .8f); }
+		Rolled = FMath::Min(1.f, Rolled + Dt / 1.1f); FTransform T; T.Blend(RolledFrom, Stood, FMath::SmoothStep(0.f, 1.f, Rolled)); FVector P = T.GetLocation(); P.Z = FMath::Lerp(RolledFrom.GetLocation().Z, Stood.GetLocation().Z, double(FMath::SmoothStep(.1f, .6f, Rolled))) + FMath::Sin(FMath::Max(0.f, Rolled) * PI) * 6.; if (Rolled >= 1.f) { T = Stood; P = Stood.GetLocation(); if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("clank"), GetActorLocation(), .4f, .8f); }
 		SetActorRelativeLocation(P); SetActorRelativeRotation(T.GetRotation()); SpinF += Dt * 5.f; SpinB += Dt * 5.f;
 	}
 	Pose(Dt);

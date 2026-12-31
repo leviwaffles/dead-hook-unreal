@@ -1,4 +1,5 @@
 // The crimes of the story and the jobs of Free Roam, all told in the runner's own steps.
+#include "DHNet.h"
 #include "DHStory.h"
 #include "DHBank.h"
 #include "DHCar.h"
@@ -136,6 +137,10 @@ void ADHStory::Price()
 void ADHStory::Job(const FString& K)
 {
 	if (Night > 0 || Steps.Num()) return; ADHCity* City = ADHCity::Get(this); UDHState* St = UDHState::Get(this); ADHNick* N = City->Nick(); if (!St) return; Quit(TEXT("")); JobName = K; const float W = St->Worth(K); auto Pay = [&](int32 P) { Reward = FMath::RoundToInt(P * W * FMath::FRandRange(.85f, 1.2f) / 10.f) * 10; };
+	if (K == TEXT("money") && !bAuto && !(UDHNet::Get(this) && UDHNet::Get(this)->bOn)) if (UDHUnder* Un = UDHUnder::Get(this)) // no list of steps: the car goes round by itself
+	{
+		JobName.Reset(); const float R = Un->Rest(); if (R > 0.f) { Tell(FString::Printf(TEXT("The token money was collected. Again in %d minutes"), FMath::CeilToInt(R / 60.f)), 7.f); return; } Tell(TEXT("Tonight they collect the token money. A yellow car, last on the train. Your map shows it once you are below the street"), 9.f); return;
+	}
 	auto Front = [](int32 X, int32 Y) { return FVector(X * 13200. + FMath::FRandRange(-3500., 3500.), Y * 8000. + 3080., 0.); }; auto Cell = [] { for (;;) { const int32 X = FMath::RandRange(-4, 4), Y = FMath::RandRange(-4, 4); if (X || Y) return FIntPoint(X, Y); } }; const FIntPoint A = Cell(), B = Cell(); const FVector P = Front(A.X, A.Y), To = Front(B.X, B.Y) + FVector(0, 500., 0.), Yard(1700., -1900., 0.); FString T; FDHJson C = MakeShared<FJsonObject>();
 	auto Crime = [&](const FString& Kind, const FString& Opts) { const FDHJson J = Js(TEXT("{\"do\":\"crime\",\"crime\":\"") + Kind + TEXT("\",\"opts\":{") + Opts + TEXT("}}")); if (J) Expand(J, Steps); }; auto Step = [&](const FString& X) { const FDHJson J = Js(TEXT("{") + X + TEXT("}")); if (J) Steps.Add(J); };
 	const FString Round = FString::Printf(TEXT("\"stops\":[[%d,%d],[%d,%d],[%d,%d],[%d,%d]]"), A.X, A.Y, A.X + 2, A.Y, A.X + 2, A.Y + 2, A.X, A.Y + 2);

@@ -1,4 +1,5 @@
 #include "DHStory.h"
+#include "DHBin.h"
 #include "DHPaper.h"
 #include "DHNet.h"
 #include "DHBank.h"
@@ -152,7 +153,7 @@ bool ADHStory::Arrived(ADHCar* C, const FVector& At, float R) const { if (!C) re
 bool ADHStory::Loaded(const FString& W, bool bBody) const
 {
 	const FString Where = Str(S, TEXT("in")); const auto Good = [&](ADHCar* C) { if (!C) return false; if (Where.IsEmpty() || Where == TEXT("any")) return true; if (Where == TEXT("tow")) return C == ADHCity::Get(this)->Truck; const auto* P = Cars.Find(Where); return !P || P->Get() == C; };
-	if (bBody) { const auto* P = Folk.Find(W); return P && IsValid(*P) && (((*P)->Mood == ADHPerson::Stowed && Good((*P)->LiesIn)) || (*P)->Mood == ADHPerson::Held && false); } int32 Want = 0, Have = 0; for (const auto& G : Goods) if (IsValid(G.Value) && G.Value->Goods == W) { Want++; if (G.Value->LiesIn && Good(G.Value->LiesIn)) Have++; } return Have > 0 && Have >= Want;
+	const bool bBin = Where.IsEmpty() || Where == TEXT("any") || Where == TEXT("dumpster"); if (bBody) { const auto* P = Folk.Find(W); return P && IsValid(*P) && (((*P)->Mood == ADHPerson::Stowed && (Good((*P)->LiesIn) || ((*P)->Bin && bBin))) || (*P)->Mood == ADHPerson::Held && false); } int32 Want = 0, Have = 0; for (const auto& G : Goods) if (IsValid(G.Value) && G.Value->Goods == W) { Want++; if ((G.Value->LiesIn && Good(G.Value->LiesIn)) || (G.Value->Bin && bBin)) Have++; } return Have > 0 && Have >= Want;
 }
 
 void ADHStory::Work(float Dt)
@@ -181,8 +182,8 @@ void ADHStory::Work(float Dt)
 	else if (K == TEXT("beat")) { int32 Up = 0; for (ADHPerson* P : Foes) if (IsValid(P) && P->Mood != ADHPerson::Down && P->Mood != ADHPerson::Held && P->Mood != ADHPerson::Stowed) { Up++; Mark(P->GetActorLocation()); if (P->Mood == ADHPerson::Wait && FVector::Dist(P->GetActorLocation(), Me) < 1600.) P->Attack(N); } if (!Up && In > .2) Next(); }
 	else if (K == TEXT("load"))
 	{
-		int32 Left = 0, All = 0; for (const FString& W : Names(S, TEXT("who"))) { All++; if (!Loaded(W, true)) { Left++; if (ADHPerson* P = Man(W)) if (P->Mood != ADHPerson::Held) Mark(P->Lying()); } } for (const FString& W : Names(S, TEXT("what"))) { All++; if (!Loaded(W, false)) { Left++; for (const auto& Q : Goods) if (IsValid(Q.Value) && Q.Value->Goods == W && !Q.Value->LiesIn && !Q.Value->bHeld) { Mark(Q.Value->GetActorLocation()); break; } } }
-		if (!All || !Left) Next(); else if (N->Carrying() && In > 1.) if (ADHCar* V = CarOf(Str(S, TEXT("in")))) Mark(V->Trunk());
+		int32 Left = 0, All = 0; for (const FString& W : Names(S, TEXT("who"))) { All++; if (!Loaded(W, true)) { Left++; if (ADHPerson* P = Man(W)) if (P->Mood != ADHPerson::Held) Mark(P->Lying()); } } for (const FString& W : Names(S, TEXT("what"))) { All++; if (!Loaded(W, false)) { Left++; for (const auto& Q : Goods) if (IsValid(Q.Value) && Q.Value->Goods == W && !Q.Value->LiesIn && !Q.Value->Bin && !Q.Value->bHeld) { Mark(Q.Value->GetActorLocation()); break; } } }
+		if (!All || !Left) Next(); else if (N->Carrying() && In > 1.) { if (ADHCar* V = CarOf(Str(S, TEXT("in")))) Mark(V->Trunk()); else if (Str(S, TEXT("in")) == TEXT("any")) if (const UDHBins* Bn = UDHBins::Get(this)) if (const ADHBin* B = Bn->Near(N->GetActorLocation(), 40.)) Mark(B->GetActorLocation()); }
 	}
 	else if (K == TEXT("unload") || K == TEXT("take"))
 	{

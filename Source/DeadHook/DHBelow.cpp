@@ -1,6 +1,7 @@
 #include "DHBelow.h"
 #include "DHCity.h"
 #include "DHGoods.h"
+#include "DHLocals.h"
 #include "DHNet.h"
 #include "DHNick.h"
 #include "DHPerson.h"
@@ -65,6 +66,7 @@ void UDHBelow::Settle(int32 St)
 void UDHBelow::People(int32 St)
 {
 	auto Add = [&](int32 Look, double X, double Y, double Z, double Turn, const TCHAR* Role, const TCHAR* Ps) { Todo.Add([this, St, Look, X, Y, Z, Turn, R = FString(Role), Q = FString(Ps)] { if (Props.Contains(St)) Put(Look, Spot(St, X, Y, Z), Yaw(St, Turn), R, St, *Q); }); };
+	Todo.Add([this, St] { UDHLocals* Lc = UDHLocals::Get(this); if (Lc && Props.Contains(St) && ADHStory::Get(this)->Night <= 0) Lc->Seated(St, Put(UDHLocals::LookOf(St), Spot(St, 20.5, Plat, 5.98), Yaw(St, 0.), TEXT("regular"), St, TEXT("sit"))); }); /* the same one on the same bench, every night */
 	if (St == 5) { Add(6, 0., Plat, 6.15, 0., TEXT("trader"), TEXT("")); Add(5, -14.9, Plat, 5.75, .5, TEXT("home"), TEXT("")); Add(4, 11.4, Plat, 5.7, -.7, TEXT("home"), TEXT("Around")); Add(2, -9.9, Plat, 5.5, -PI * .4, TEXT("home"), TEXT("Crouch")); return; }
 	Add(3, -7.4, Hall, 12.85, .35, TEXT("clerk"), TEXT("")); if (St == 0 || St == 4) Add(2, 5.75, Hall, 12.72, 0., TEXT("busker"), TEXT("sit")); else if (St == 1) Add(1, -12., Plat + .30, 5.8, 0., TEXT("preacher"), TEXT("Angry")); else if (St == 2) Add(4, 5.95, Hall, 12.7, 0., TEXT("chess"), TEXT("sit"));
 	if (CaseTo == St) Add(1, -6., Plat, 5., 0., TEXT("hollis"), TEXT("Around")); static const int32 Num[] = { 3, 4, 6 };
@@ -85,7 +87,7 @@ void UDHBelow::Hold(FOne& E, int32 No, int32 Car, const FVector& L, float Yw)
 void UDHBelow::Riders(int32 No)
 {
 	bRides[No] = true; static const int32 Num[] = { 5, 7, 9 }; static const double Seat[] = { -3.7, -1.9, 1.5, 3.3, -6.8, 6.9 }, Stand[] = { -4.4, 1., 4.2, -1.6 };
-	for (int32 I = 0; I < Num[Lvl(this)]; I++) { const int32 Cr = I % 4; const double Sd = FMath::RandBool() ? 1. : -1.; const bool bSit = I % 3 != 2; const FVector L(bSit ? Seat[(I * 5 + No) % 6] : Stand[(I + Cr) % 4], Sd * (bSit ? 1.10 : .55), .02); const int32 Lk = (Looks++ * 5 + 3) % 7; Todo.Add([this, No, Cr, L, bSit, Sd, Lk] { ADHPiece* W = UDHUnder::Get(this)->CarOf(No, Cr); if (!W || !bRides[No]) return; FRef E = Put(Lk, W->GetActorTransform().TransformPosition(L * 100.), 0.f, TEXT("ride"), -1, bSit ? TEXT("sit") : TEXT("")); Hold(*E, No, Cr, L, (Sd > 0.) == bSit ? -90.f : 90.f); if (!bSit) E->Work = 1.f; }); }
+	for (int32 I = 0; I < Num[Lvl(this)]; I++) { const int32 Cr = I % (UDHUnder::Get(this)->Money(No) ? 3 : 4); const double Sd = FMath::RandBool() ? 1. : -1.; const bool bSit = I % 3 != 2; const FVector L(bSit ? Seat[(I * 5 + No) % 6] : Stand[(I + Cr) % 4], Sd * (bSit ? 1.10 : .55), .02); const int32 Lk = (Looks++ * 5 + 3) % 7; Todo.Add([this, No, Cr, L, bSit, Sd, Lk] { ADHPiece* W = UDHUnder::Get(this)->CarOf(No, Cr); if (!W || !bRides[No]) return; FRef E = Put(Lk, W->GetActorTransform().TransformPosition(L * 100.), 0.f, TEXT("ride"), -1, bSit ? TEXT("sit") : TEXT("")); Hold(*E, No, Cr, L, (Sd > 0.) == bSit ? -90.f : 90.f); if (!bSit) E->Work = 1.f; }); }
 	if (CaseTo < 0 && CaseIn < 0 && CaseRest <= 0.f && FMath::FRand() < .30f) if (ADHPiece* W = UDHUnder::Get(this)->CarOf(No, 1))
 	{
 		CaseIn = No; Case = GetWorld()->SpawnActor<AActor>(); UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(Case); Case->SetRootComponent(M); M->SetMobility(EComponentMobility::Movable); M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"))); M->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/Mat/P_vinyl.P_vinyl"))); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->RegisterComponent(); Case->AttachToActor(W, FAttachmentTransformRules::KeepWorldTransform); Case->SetActorRelativeLocation(FVector(-700., 112., 60.)); Case->SetActorRelativeRotation(FRotator::ZeroRotator); Case->SetActorScale3D(FVector(.42, .12, .30));
@@ -98,7 +100,7 @@ void UDHBelow::Boarding()
 	UDHUnder* U = UDHUnder::Get(this); for (int32 No = 0; No < 3; No++)
 	{
 		const UDHUnder::FTrain T = U->Now(No); if (T.Stop < 0) { At[No] = -1; continue; } if (!bRides[No] || !Props.Contains(T.Stop)) continue;
-		auto Door = [&](const FVector& P, int32& Cr, FVector& L) { double Best = 1e9; for (int32 K = 0; K < 4; K++) if (const ADHPiece* W = U->CarOf(No, K)) for (double X : { -5.2, 0., 5.2 }) { const FVector Q(X * 100., 220., 2.); const double D = FVector::Dist2D(W->GetActorTransform().TransformPosition(Q), P); if (D < Best) { Best = D; Cr = K; L = Q; } } return Best; };
+		auto Door = [&](const FVector& P, int32& Cr, FVector& L) { double Best = 1e9; for (int32 K = 0; K < (U->Money(No) ? 3 : 4); K++) if (const ADHPiece* W = U->CarOf(No, K)) for (double X : { -5.2, 0., 5.2 }) { const FVector Q(X * 100., 220., 2.); const double D = FVector::Dist2D(W->GetActorTransform().TransformPosition(Q), P); if (D < Best) { Best = D; Cr = K; L = Q; } } return Best; };
 		if (T.Into > 1.6 && At[No] != T.Stop)
 		{
 			At[No] = T.Stop; TArray<FRef> Out, Into; for (const FRef& E : All) if (ADHPerson* P = E->P.Get()) { if (P->Mood != ADHPerson::Wait || E->Slide >= 0.f) continue; if (E->Train == No && E->Role == TEXT("ride")) Out.Add(E); else if (E->Train < 0 && E->St == T.Stop && E->Role == TEXT("wait") && !E->Path.Num() && !E->bRobbed && P->GetActorLocation().Z < -780.) Into.Add(E); } for (int32 I = Out.Num() - 1; I > 0; I--) Out.Swap(I, FMath::RandRange(0, I)); for (int32 I = Into.Num() - 1; I > 0; I--) Into.Swap(I, FMath::RandRange(0, I));
@@ -133,6 +135,12 @@ void UDHBelow::One(FRef E, float Dt)
 		E->Slide += Dt * 145.f / FMath::Max(60.f, float(FVector::Dist2D(E->A, E->B))); P->SetActorEnableCollision(false); P->GetCharacterMovement()->DisableMovement(); P->Remote = 1.4f; P->SetActorLocation(FMath::Lerp(E->A, E->B, double(FMath::Min(1.f, E->Slide))), false, nullptr, ETeleportType::TeleportPhysics); P->SetActorRotation(FMath::RInterpTo(P->GetActorRotation(), FRotator(0., (E->B - E->A).Rotation().Yaw, 0.), Dt, 8.f)); if (E->Slide < 1.f) return; E->Slide = -1.f; P->Remote = 0.f; if (E->bGate) { E->bGate = false; P->SetActorEnableCollision(true); P->GetCharacterMovement()->SetMovementMode(MOVE_Walking); if (E->Path.Num()) E->Path.RemoveAt(0); E->Slow = 0.f; return; }
 		if (E->bIn) { const ADHPiece* W = UDHUnder::Get(this)->CarOf(E->Mark, E->Car); E->bIn = false; if (!W) { Gone(E); return; } const FVector L = W->GetActorTransform().InverseTransformPosition(P->GetActorLocation()) * .01; E->Role = TEXT("ride"); GotIn++; Hold(*E, E->Mark, E->Car, FVector(L.X, L.Y, .02), 90.f); E->Work = 1.f; } else { P->SetActorEnableCollision(true); P->GetCharacterMovement()->SetMovementMode(MOVE_Walking); GotOut++; Up(E, E->St); } return;
 	}
+	if (E->Train >= 0 && P->Mood != ADHPerson::Wait && P->GetAttachParentActor() && P->Mood != ADHPerson::Held && P->Mood != ADHPerson::Stowed) // somebody hit them, or frightened them: they are on their own feet from here on
+	{
+		P->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); P->bSitting = false; Pose(*E, TEXT("")); E->Work = 0.f; if (P->Mood == ADHPerson::Down) { E->Train = -1; return; } P->SetActorEnableCollision(true); P->GetCharacterMovement()->SetMovementMode(MOVE_Walking); if (P->Mood == ADHPerson::Flee || P->Mood == ADHPerson::Walk) { if (Talk <= 0.f) { Talk = 7.f; Say(*E, TEXT("scared")); } }
+	}
+	if (E->Train >= 0 && P->Mood == ADHPerson::Fight) return;
+	if (E->Train >= 0 && !P->GetAttachParentActor()) if (const ADHPiece* W = UDHUnder::Get(this)->CarOf(E->Train, E->Car)) { const FVector L = W->GetActorTransform().InverseTransformPosition(P->GetActorLocation()) * .01; if (FMath::Abs(L.X) > 8.3 || FMath::Abs(L.Y) > 1.6) { E->Train = -1; E->St = Station(P->GetActorLocation()); return; } Hold(*E, E->Train, E->Car, FVector(L.X, L.Y, .02), 90.f); }
 	if (E->Train >= 0) { if (P->GetCharacterMovement()->MovementMode != MOVE_None) P->GetCharacterMovement()->DisableMovement(); if (!P->bSitting && E->Work > 0.f) { P->Body().FixR = FVector(.24, 1.86, .12); P->Body().FixL = FVector(0); P->Body().FixFist = .9f; P->Body().Fix = 1.f; } if (Gap < 320. && Talk <= 0.f && E->T <= 0.f) { Talk = 16.f; E->T = 60.f; Say(*E, TEXT("wait")); } E->T -= Dt; return; }
 	if (P->Mood == ADHPerson::Down || P->Mood == ADHPerson::Held || P->Mood == ADHPerson::Stowed || P->Mood == ADHPerson::Grabbed || P->Mood == ADHPerson::Fight || P->Pause > 0.f) { P->bSitting = false; return; }
 	if (P->Mood == ADHPerson::Flee || P->Mood == ADHPerson::Walk) // nothing down here for the street's legs to follow
@@ -193,6 +201,7 @@ FString UDHBelow::Count() const { TMap<FString, int32> N; int32 Sit = 0; for (co
 void UDHBelow::Tick(float Dt)
 {
 	ADHTown* T = ADHTown::Get(this); ADHCity* C = ADHCity::Get(this); ADHNick* N = C ? C->Nick() : nullptr; UDHUnder* U = UDHUnder::Get(this); if (!T || !T->Ready() || !N || !U || !Sv(this)) return; Dt = FMath::Min(Dt, .1f); const FVector Me = N->Where(); CaseRest = FMath::Max(0.f, CaseRest - Dt); Talk -= Dt; const UDHNet* Nt = UDHNet::Get(this);
+	if (!U->bBelow) for (const FRef& E : TArray<FRef>(All)) if (E->Train < 0 && E->St < 0 && !E->bIn) Gone(E);
 	const bool bBelow = U->bBelow; for (int32 I = 0; I < 6; I++) { const double D = FVector::Dist2D(Spot(I, 0., 0., 4.), Me); const bool bHas = Props.Contains(I); if (!bHas && bBelow && D < 11000. && T->Loaded(Spot(I, 0., Plat, 4.)) && (!Nt || !Nt->bOn || Nt->Mine(Spot(I, 0., Plat, 4.)))) Settle(I); else if (bHas && (!bBelow || D > 14000.)) Leave(I); }
 	for (int32 I = 0; I < 3; I++) { const ADHPiece* W = U->CarOf(I, 1); if (!W) continue; const double D = FVector::Dist2D(W->GetActorLocation(), Me); if (!bRides[I] && bBelow && !W->IsHidden() && W->bDone && D < 25000. && (!Nt || !Nt->bOn || Nt->bHost)) Riders(I); else if (bRides[I] && (!bBelow || D > 27000.)) Empty(I); }
 	if (Todo.Num()) { const TFunction<void()> F = Todo[0]; Todo.RemoveAt(0); F(); } if (!All.Num()) return; for (const FRef& E : TArray<FRef>(All)) One(E, Dt); if (!bBelow) return; Boarding(); Dip(Dt);

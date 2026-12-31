@@ -17,7 +17,7 @@ public:
 	/** Radians, to the right; the front wheel in the air, 0..1; a foot on the ground, 0..1. */
 	float Lean = 0.f, Lift = 0.f, Foot = 1.f, Rpm = .13f; int32 GearNow = 1; FString Sort;
 	/** In the back of a truck or a van: which one, how far in, and the ways in and out. */
-	UPROPERTY() TObjectPtr<ADHCar> Aboard; float Rolled = 0.f; bool Room(ADHCar* V, FTransform& At) const; ADHCar* TruckAhead() const; void RollIn(ADHCar* V); void RollOut(); static void Offers(class ADHNick* N, TArray<struct FDHOffer>& E, TArray<struct FDHOffer>& F);
+	UPROPERTY() TObjectPtr<ADHCar> Aboard; float Rolled = 0.f; bool Room(ADHCar* V, FTransform& At) const; ADHCar* TruckAhead() const; /** bThere: it stood in there already, so nobody opens a door for it. */ void RollIn(ADHCar* V, bool bThere = false); /** The doors at the back shut again behind it. */ void ShutBack(ADHCar* V, float After); void RollOut(); static void Offers(class ADHNick* N, TArray<struct FDHOffer>& E, TArray<struct FDHOffer>& F);
 	/** Where somebody lies who was put across the back, in the space of what leans. */
 	FTransform Across() const;
 private:

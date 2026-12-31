@@ -1,6 +1,8 @@
 #include "DHHaul.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHBike.h"
+#include "DHBin.h"
+#include "DHThing.h"
 #include "DHCar.h"
 #include "DHCity.h"
 #include "DHNick.h"
@@ -92,6 +94,7 @@ static TArray<double> BoxOf(const FObj& D, const FString& W)
 	const TArray<double> H = Nums(D, TEXT("hold")), Cg = Nums(D, TEXT("cargo")); return { H[0], H[1], H[2], H[3], Lid(D) ? Num1(D, TEXT("belt")) - H[1] : Cg.Num() ? Cg[4] - H[1] - .12 : (Num1(D, TEXT("height")) - H[1]) * .80 };
 }
 static bool Has(const FObj& D, const FString& W) { return D && (W == TEXT("bed") ? Nums(D, TEXT("bed")).Num() > 3 : W == TEXT("back") ? Nums(D, TEXT("bed")).Num() < 4 && Nums(D, TEXT("hold")).Num() > 3 : W == TEXT("seat") ? Nums(D, TEXT("bench")).Num() > 1 : Nums(D, TEXT("passenger")).Num() > 2 && PartsOf(D).ContainsByPredicate([](const FPart& P) { return P.Name == TEXT("door_f"); })); }
+static void Heap(const TArray<double>& B, bool bHatch, TArray<FDHHaul::FPlace>& Out);
 TArray<FDHHaul::FPlace> FDHHaul::Places(const ADHCar* C, const FString& W)
 {
 	TArray<FPlace> Out; const FObj D = C && !C->IsBike() && C->Kind != TEXT("basebus") && C->Kind != TEXT("citybus") ? ADHCar::Data(C->Kind) : nullptr; if (!Has(D, W)) return Out; const double Tall = Num1(D, TEXT("height")); const TArray<double> S = Nums(D, TEXT("passenger")); auto Add = [&](EHow H, const FVector& Hip, double Yaw = 0., bool bFlip = false, bool bTight = false, double Low = 0.) { FPlace P; P.How = H; P.Hip = Hip; P.Yaw = Yaw; P.bFlip = bFlip; P.bTight = bTight; P.Low = Low; Out.Add(P); };
@@ -101,15 +104,23 @@ TArray<FDHHaul::FPlace> FDHHaul::Places(const ADHCar* C, const FString& W)
 		const int32 M = FMath::Clamp(int32((Tall - B[0] - .20) / .19), 2, 5); for (int32 I = 0; I < M; I++) Add(OnSeat, FVector(I % 2 ? -.12 : .12, B[0] + .13 + I * .19, B[1] + (I % 2 ? .03 : -.02)), 0., I % 2 == 1); return Out;
 	}
 	if (W == TEXT("front")) { const double X = FMath::Abs(S[0]), Low = FMath::Clamp((.98 - Tall + S[1]) / .18, 0., 1.6); Add(Slump, FVector(X, S[1] + .10, S[2] + .06), 0., false, false, Low); if (Tall >= 1.27) Add(Slump, FVector(X + .02, S[1] + .27 - .03 * Low, S[2] - .12 + .12 * Low), 0., false, false, Low); return Out; }
-	const TArray<double> B = BoxOf(D, W); const double Hw = B[0], Lg = B[3] - B[2]; int32 Lay = FMath::Clamp(int32(B[4] / .23), 1, 12);
+	Heap(BoxOf(D, W), W == TEXT("back") && !Lid(D), Out); return Out;
+}
+/** Places on a floor of that size, layer on layer. */
+static void Heap(const TArray<double>& B, bool bHatch, TArray<FDHHaul::FPlace>& Out)
+{
+	const double Hw = B[0], Lg = B[3] - B[2]; int32 Lay = FMath::Clamp(int32(B[4] / .23), 1, 12); auto Add = [&](FDHHaul::EHow H, const FVector& Hip, double Yaw = 0., bool bFlip = false, bool bTight = false) { FDHHaul::FPlace P; P.How = H; P.Hip = Hip; P.Yaw = Yaw; P.bFlip = bFlip; P.bTight = bTight; Out.Add(P); };
 	if (Lg > 1.55) // stretched out, side by side
 	{
-		const int32 Rows = FMath::Max(1, int32(Lg / 1.72)), Wide = FMath::Clamp(int32((Hw * 2. + .12) / .52), 1, 4); for (int32 Y = 0; Y < Lay; Y++) { const int32 Cols = Y % 2 == 0 || Wide == 1 ? Wide : Wide - 1; for (int32 R = 0; R < Rows; R++) for (int32 K = 0; K < Cols; K++) Add(Flat, FVector((K - (Cols - 1) * .5) * FMath::Min(.56, (Hw * 2. - .46) / FMath::Max(1., Wide - 1.)), B[1] + .12 + Y * .23, B[2] + Lg * (R + .5) / Rows + (Y % 2 ? -.02 : .02)), (Y + K) % 2 ? UE_DOUBLE_PI : 0., false, Lg / Rows < 1.95); } return Out;
+		const int32 Rows = FMath::Max(1, int32(Lg / 1.72)), Wide = FMath::Clamp(int32((Hw * 2. + .12) / .52), 1, 4); for (int32 Y = 0; Y < Lay; Y++) { const int32 Cols = Y % 2 == 0 || Wide == 1 ? Wide : Wide - 1; for (int32 R = 0; R < Rows; R++) for (int32 K = 0; K < Cols; K++) Add(FDHHaul::Flat, FVector((K - (Cols - 1) * .5) * FMath::Min(.56, (Hw * 2. - .46) / FMath::Max(1., Wide - 1.)), B[1] + .12 + Y * .23, B[2] + Lg * (R + .5) / Rows + (Y % 2 ? -.02 : .02)), (Y + K) % 2 ? UE_DOUBLE_PI : 0., false, Lg / Rows < 1.95); } return;
 	}
-	const int32 Cols = FMath::Max(1, int32((Lg + .12) / .56)); if (W == TEXT("back") && !Lid(D) && Lg < .75) Lay = 1; // curled up, across; a small hatch takes one, under the glass
-	for (int32 Y = 0; Y < Lay; Y++) for (int32 K = 0; K < Cols; K++) { const bool bTurn = (Y + K) % 2 == 1; const double Z = FMath::Min(B[2] + Lg * (K + .5) / Cols, bTurn ? B[3] : B[3] - .44); Add(Curl, FVector((bTurn ? .36 : -.36) * FMath::Min(1., Hw / .52), B[1] + .15 + Y * .23, Z + (bTurn ? .14 : -.14)), bTurn ? UE_DOUBLE_PI : 0.); }
-	return Out;
+	const int32 Cols = FMath::Max(1, int32((Lg + .12) / .56)); if (bHatch && Lg < .75) Lay = 1; // curled up, across; a small hatch takes one, under the glass
+	for (int32 Y = 0; Y < Lay; Y++) for (int32 K = 0; K < Cols; K++) { const bool bTurn = (Y + K) % 2 == 1; const double Z = FMath::Min(B[2] + Lg * (K + .5) / Cols, bTurn ? B[3] : B[3] - .44); Add(FDHHaul::Curl, FVector((bTurn ? .36 : -.36) * FMath::Min(1., Hw / .52), B[1] + .15 + Y * .23, Z + (bTurn ? .14 : -.14)), bTurn ? UE_DOUBLE_PI : 0.); }
 }
+static TArray<double> BoxOf(const ADHBin* B) { return B->bWagon ? TArray<double>{ ADHBin::Hw - .03, ADHBin::Deck, -ADHBin::Hl + .02, ADHBin::Hl - .02, 1.2 } : TArray<double>{ .50, .82, -1., 1., .55 }; }
+/** Whether a thing is in the way of somebody in that place. */
+static bool Taken(const FDHHaul::FPlace& E, const TArray<ADHThing*>& Th) { const FVector2D R = E.How == FDHHaul::Curl ? FVector2D(.62, .26) : FVector2D(.24, .88), O(E.How == FDHHaul::Curl ? 0. : E.Hip.X, E.Hip.Z); for (const ADHThing* T : Th) if (T->Lay.Y > E.Hip.Y - .06 && FMath::Abs(T->Lay.X - O.X) < (T->Foot.X + R.X) * .8 && FMath::Abs(T->Lay.Z - O.Y) < (T->Foot.Y + R.Y) * .8) return true; return false; }
+static TArray<ADHThing*> ThingsIn(const ADHCar* C) { TArray<ADHThing*> R; for (TActorIterator<ADHThing> It(C->GetWorld()); It; ++It) if (It->LiesIn == C && It->bPlaced) R.Add(*It); return R; }
 static FBox3 RoomOf(const FObj& D, const FString& W)
 {
 	FBox3 R; const double Belt = Num1(D, TEXT("belt")), Roof = Num1(D, TEXT("height")) - .08; const TArray<double> Gl = Nums(D, TEXT("glass_half")), Rf = Nums(D, TEXT("roof")), S = Nums(D, TEXT("passenger")), Cg = Nums(D, TEXT("cargo")); const double Low = (Gl.Num() > 1 ? Gl[0] : .8) - .07, Top = (Gl.Num() > 1 ? Gl[1] : .7) - .06, Back = Rf.Num() > 1 ? Rf[1] : 9.;
@@ -127,8 +138,9 @@ int32 FDHHaul::Many(const ADHCar* C, const FString& W) { return Places(C, W).Num
 int32 FDHHaul::Free(const ADHCar* C, const FString& W)
 {
 	const int32 M = Many(C, W); if (!M) return -1; if (W == TEXT("seat") || W == TEXT("front")) { for (const ADHPerson* R : C->Riders) if (IsValid(R) && (W == TEXT("front") ? R->Seat == 1 : R->Seat >= 2)) return -1; if (W == TEXT("front")) for (TActorIterator<ADHPerson> It(C->GetWorld()); It; ++It) if (It->Who == TEXT("danny") && It->Tags.Contains(TEXT("come"))) return -1; } // somebody awake sits there, or will
-	TSet<int32> Used; for (const ADHPerson* P : In(C, W)) Used.Add(P->LiesNo); for (int32 I = 0; I < M; I++) if (!Used.Contains(I)) return I; return -1;
+	TSet<int32> Used; for (const ADHPerson* P : In(C, W)) Used.Add(P->LiesNo); const bool bLow = W == TEXT("bed") || W == TEXT("back"); const TArray<ADHThing*> Th = bLow ? ThingsIn(C) : TArray<ADHThing*>(); const TArray<FPlace> Pl = Th.Num() ? Places(C, W) : TArray<FPlace>(); for (int32 I = 0; I < M; I++) if (!Used.Contains(I) && !(Th.Num() && Taken(Pl[I], Th))) return I; return -1;
 }
+int32 FDHHaul::Free(const ADHBin* B) { TArray<FPlace> Pl; Heap(BoxOf(B), false, Pl); TSet<int32> Used; for (const ADHPerson* P : B->In()) Used.Add(P->LiesNo); const TArray<ADHThing*> Th = B->Things(); for (int32 I = 0; I < Pl.Num(); I++) if (!Used.Contains(I) && !Taken(Pl[I], Th)) return I; return -1; }
 static const TCHAR* const InTurn[] = { TEXT("bed"), TEXT("back"), TEXT("seat"), TEXT("front") };
 int32 FDHHaul::Room(const ADHCar* C) { int32 R = 0; for (const TCHAR* W : InTurn) if (Free(C, W) >= 0) R += Many(C, W) - In(C, W).Num(); return R; }
 TArray<FTransform> FDHHaul::Read(const ADHPerson* P) { TArray<FTransform> R; const USkeletalMeshComponent* M = P->GetMesh(); if (!P->IsHidden()) for (int32 I = 0; I < M->GetNumBones(); I++) R.Add(M->GetBoneTransform(I)); return R; }
@@ -136,10 +148,38 @@ bool FDHHaul::Put(ADHPerson* P, ADHCar* C, const FString& Where, const TArray<FT
 {
 	FString W = Where; int32 No = W.IsEmpty() ? -1 : Free(C, W); if (W.IsEmpty()) for (const TCHAR* X : InTurn) if ((No = Free(C, X)) >= 0) { W = X; break; } if (No < 0) return false; USkeletalMeshComponent* M = P->GetMesh(); const USkeletalMesh* Sm = M->GetSkeletalMeshAsset(); if (!Sm) return false;
 	const FObj D = ADHCar::Data(C->Kind); P->LiesAt = W; P->LiesNo = No; P->Seat = -1; const TArray<FPlace> Pl = Places(C, W); P->Moves.Lie = MakeShared<TArray<FTransform>>(Bones(Sm->GetRefSkeleton(), Fit(Sm->GetRefSkeleton(), PoseAt(Pl[No], No), RoomOf(D, W)))); P->Moves.Limp = 0.f;
-	P->AttachToComponent(C->SeatOn(), FAttachmentTransformRules::SnapToTargetNotIncludingScale); P->SetActorRelativeLocation(C->Spot(FVector(0)) - M->GetRelativeLocation()); P->SetActorRelativeRotation(FRotator::ZeroRotator); P->SetActorHiddenInGame(W == TEXT("back") && !Seen(C));
-	P->Moves.LieT = 1.f; const FReferenceSkeleton& Rs = Sm->GetRefSkeleton(); const TArray<FTransform>& To = *P->Moves.Lie; if (!Was || Was->Num() != To.Num() || To.Num() < 2) return true; const FTransform Rt = To[0] * M->GetComponentTransform(); if (FVector::Dist((*Was)[1].GetLocation(), C->GetActorLocation()) > 700.) return true;
-	TArray<FTransform> Fr = To; for (int32 I = 1; I < Fr.Num(); I++) { const int32 Pr = Rs.GetParentIndex(I); if (Pr == 0) { const FTransform X = (*Was)[I].GetRelativeTransform(Rt); Fr[I].SetRotation(X.GetRotation()); if (I == 1) Fr[I].SetLocation(X.GetLocation()); } else Fr[I].SetRotation((*Was)[I].GetRelativeTransform((*Was)[Pr]).GetRotation()); } P->Moves.LieFrom = MoveTemp(Fr); P->Moves.LieT = 0.f; P->Moves.LieHigh = W == TEXT("bed") ? .18f : W == TEXT("back") ? .42f : .10f; return true; // from the shoulder over the side, then down
+	P->AttachToComponent(C->SeatOn(), FAttachmentTransformRules::SnapToTargetNotIncludingScale); P->SetActorRelativeLocation(C->Spot(FVector(0)) - M->GetRelativeLocation()); P->SetActorRelativeRotation(FRotator::ZeroRotator); P->SetActorHiddenInGame(W == TEXT("back") && !Seen(C)); Glide(P, C->GetActorLocation(), Was, W == TEXT("bed") ? .18f : W == TEXT("back") ? .42f : .10f); return true;
 }
+/** From the shoulder over the side, then down. */
+void FDHHaul::Glide(ADHPerson* P, const FVector& By, const TArray<FTransform>* Was, float High)
+{
+	const USkeletalMeshComponent* M = P->GetMesh(); P->Moves.LieT = 1.f; const FReferenceSkeleton& Rs = M->GetSkeletalMeshAsset()->GetRefSkeleton(); const TArray<FTransform>& To = *P->Moves.Lie; if (!Was || Was->Num() != To.Num() || To.Num() < 2) return; const FTransform Rt = To[0] * M->GetComponentTransform(); if (FVector::Dist((*Was)[1].GetLocation(), By) > 700.) return;
+	TArray<FTransform> Fr = To; for (int32 I = 1; I < Fr.Num(); I++) { const int32 Pr = Rs.GetParentIndex(I); if (Pr == 0) { const FTransform X = (*Was)[I].GetRelativeTransform(Rt); Fr[I].SetRotation(X.GetRotation()); if (I == 1) Fr[I].SetLocation(X.GetLocation()); } else Fr[I].SetRotation((*Was)[I].GetRelativeTransform((*Was)[Pr]).GetRotation()); } P->Moves.LieFrom = MoveTemp(Fr); P->Moves.LieT = 0.f; P->Moves.LieHigh = High;
+}
+bool FDHHaul::Put(ADHPerson* P, ADHBin* B, const TArray<FTransform>* Was)
+{
+	const int32 No = Free(B); USkeletalMeshComponent* M = P->GetMesh(); const USkeletalMesh* Sm = M->GetSkeletalMeshAsset(); if (No < 0 || !Sm) return false; TArray<FPlace> Pl; const TArray<double> Bx = BoxOf(B); Heap(Bx, false, Pl); FBox3 R; R.X0 = -Bx[0]; R.X1 = Bx[0]; R.Z0 = Bx[2]; R.Z1 = Bx[3]; R.Y0 = Bx[1] - (B->bWagon ? 0. : .02); R.Y1 = B->bWagon ? 9. : 1.42; R.Straight(); P->LiesAt = TEXT("bin"); P->LiesNo = No; P->Seat = -1;
+	P->Moves.Lie = MakeShared<TArray<FTransform>>(Bones(Sm->GetRefSkeleton(), Fit(Sm->GetRefSkeleton(), PoseAt(Pl[No], No), R))); P->Moves.Limp = 0.f; P->AttachToComponent(B->GetRootComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale); P->SetActorRelativeLocation(-M->GetRelativeLocation()); P->SetActorRelativeRotation(FRotator::ZeroRotator); P->SetActorHiddenInGame(false); Glide(P, B->GetActorLocation(), Was, .42f); return true;
+}
+/** The lowest free spot for a thing between the others, from the front to the back; its middle in the old space. */
+static bool Wedge(ADHThing* T, const TArray<double>& B, const TArray<ADHThing*>& Th, const TArray<FDHHaul::FPlace>& Pl, const TArray<ADHPerson*>& Who, FVector& Out)
+{
+	const FVector Sz = T->Mesh->GetStaticMesh() ? T->Mesh->GetStaticMesh()->GetBounds().BoxExtent * T->GetActorScale3D().GetAbs() * .01 : FVector(.2); T->bAcross = Sz.X > Sz.Y; const FVector2D Ft = T->bAcross ? FVector2D(Sz.X, Sz.Y) : FVector2D(Sz.Y, Sz.X); double Best = 1e9; const double X1 = FMath::Max(0., B[0] - Ft.X), Za = B[2] + Ft.Y, Zb = FMath::Max(Za, B[3] - Ft.Y);
+	for (double Z = Za; Z < Zb + .001; Z += .09) for (double X = -X1; X < X1 + .001; X += .09)
+	{
+		double Y = B[1]; for (const ADHThing* O : Th) if (O != T && FMath::Abs(O->Lay.X - X) < (O->Foot.X + Ft.X) * .96 && FMath::Abs(O->Lay.Z - Z) < (O->Foot.Y + Ft.Y) * .96) Y = FMath::Max(Y, O->Lay.Y); for (const ADHPerson* P : Who) if (Pl.IsValidIndex(P->LiesNo)) { const FDHHaul::FPlace& E = Pl[P->LiesNo]; const bool bCurl = E.How == FDHHaul::Curl; if (FMath::Abs((bCurl ? 0. : E.Hip.X) - X) < (bCurl ? .62 : .24) * .8 + Ft.X && FMath::Abs(E.Hip.Z - Z) < (bCurl ? .26 : .88) + Ft.Y) Y = FMath::Max(Y, E.Hip.Y + .13); }
+		if (Y + Sz.Z * 2. > B[1] + B[4] + .05) continue; const double Sc = Y * 10. + (Z - Za) + FMath::Abs(X) * .1; if (Sc < Best) { Best = Sc; Out = FVector(X, Y + Sz.Z, Z); }
+	}
+	if (Best > 1e8) return false; T->Lay = FVector(Out.X, Out.Y + Sz.Z, Out.Z); T->Foot = Ft; T->bPlaced = true; return true;
+}
+static void Fix(ADHThing* T, const FVector& Mid) { const FRotator R(0., T->bAcross ? 90. : 0., 0.); const FVector O = T->Mesh->GetStaticMesh() ? T->Mesh->GetStaticMesh()->GetBounds().Origin * T->GetActorScale3D() : FVector(0); T->SetActorRelativeRotation(R); T->SetActorRelativeLocation(Mid - R.RotateVector(O)); }
+bool FDHHaul::Set(ADHThing* T, ADHCar* C)
+{
+	T->bPlaced = false; const FObj D = C->IsBike() || C->Kind == TEXT("basebus") || C->Kind == TEXT("citybus") ? nullptr : ADHCar::Data(C->Kind); const FString W = Has(D, TEXT("bed")) ? TEXT("bed") : TEXT("back"); if (!Has(D, W)) return false; FVector M; if (!Wedge(T, BoxOf(D, W), ThingsIn(C), Places(C, W), In(C, W), M)) return false;
+	T->bBed = W == TEXT("bed"); T->AttachToComponent(C->SeatOn(), FAttachmentTransformRules::KeepWorldTransform); Fix(T, C->Spot(M)); T->SetActorHiddenInGame(!T->bBed && !Seen(C)); return true;
+}
+bool FDHHaul::Set(ADHThing* T, ADHBin* B) { T->bPlaced = false; TArray<FPlace> Pl; Heap(BoxOf(B), false, Pl); FVector M; if (!Wedge(T, BoxOf(B), B->Things(), Pl, B->In(), M)) return false; T->bBed = B->bWagon; T->AttachToComponent(B->GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform); Fix(T, FVector(-M.Z, M.X, M.Y) * 100.); T->SetActorHiddenInGame(!B->Shown()); return true; }
+bool FDHHaul::Back(ADHCar* C, bool bOpen) { bool bDid = false; if (!C->IsBike()) for (const FPart& P : PartsOf(ADHCar::Data(C->Kind))) if (P.Kind != TEXT("door") && C->IsOpen(P.Name) != bOpen) { C->Swing(P.Name, bOpen); bDid = true; } return bDid; }
 
 bool FDHHaul::Caught(ADHPerson* P)
 {
@@ -154,6 +194,7 @@ bool FDHHaul::Caught(ADHPerson* P)
 			if (V.Z > 50. || FMath::Abs(L.X) > B[0] + .1 || L.Z < B[2] - .05 || L.Z > B[3] + .1 || L.Y < B[1] - .1 || L.Y > B[1] + FMath::Min(B[4], .9) + .15) continue; P->Stow(C, X); return true;
 		}
 	}
+	if (UDHBins* Bn = UDHBins::Get(P)) if (Bn->Caught(P, At, V)) return true;
 	if (V.Size() > 250.) for (TActorIterator<ADHPerson> It(P->GetWorld()); It; ++It) { ADHPerson* O = *It; if (O == P || O->bPuppet || O->bPlayerBody || O->Who == TEXT("danny") || !(O->Mood == ADHPerson::Walk || O->Mood == ADHPerson::Flee || O->Mood == ADHPerson::Chase || O->Mood == ADHPerson::Wait || O->Mood == ADHPerson::Go || O->Mood == ADHPerson::Fight)) continue; const FVector Df = At - O->GetActorLocation(); if (Df.Size2D() < 75. && FMath::Abs(Df.Z) < 115.) { O->KnockDown(V * .45, false); P->GetMesh()->SetAllPhysicsLinearVelocity(V * .45); if (ADHCity* C = ADHCity::Get(P)) C->Sound(TEXT("bodyfall_1"), At, .8f, .9f); break; } }
 	return false;
 }

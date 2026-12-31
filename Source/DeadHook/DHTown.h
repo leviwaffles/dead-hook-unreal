@@ -11,6 +11,7 @@ class UDHBoxes : public UPrimitiveComponent
 	GENERATED_BODY()
 public:
 	UDHBoxes(); virtual UBodySetup* GetBodySetup() override { return Setup; } virtual FBoxSphereBounds CalcBounds(const FTransform& T) const override;
+	/** Hangs a set of boxes on something, in its own space. */ static UDHBoxes* Hang(AActor* On, const TArray<TPair<FTransform, FVector>>& Boxes);
 	UPROPERTY() TObjectPtr<UBodySetup> Setup; FBox Around = FBox(ForceInit);
 };
 

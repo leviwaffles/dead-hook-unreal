@@ -10,5 +10,5 @@ class ADHRain : public AActor
 public:
 	ADHRain();
 	virtual void Tick(float Dt) override;
-	UPROPERTY(VisibleAnywhere, Category = "Dead Hook") TObjectPtr<class UStaticMeshComponent> Drops;
+	UPROPERTY(VisibleAnywhere, Category = "Dead Hook") TObjectPtr<class UStaticMeshComponent> Drops; UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Mat; bool bRoofed = false;
 };

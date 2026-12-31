@@ -3,9 +3,9 @@
 #include "DHState.generated.h"
 
 /** A car that is Nick's: in the garage, in the yard. */
-struct FDHOwned { FString Kind; FLinearColor Colour; float Hp = 100.f; int32 Slot = -1; bool bYard = false; FVector2D At = FVector2D(0); float Yaw = 0.f; /** Danny keeps his hands off it; repaired or painted; pieces off it; what he has to do with it. */ bool bMark = false, bDone = false; int32 Gone = 0; FString Jobs; };
+struct FDHOwned { FString Kind; FLinearColor Colour; float Hp = 100.f; int32 Slot = -1; bool bYard = false; FVector2D At = FVector2D(0); float Yaw = 0.f; /** Danny keeps his hands off it; repaired or painted; pieces off it; what he has to do with it. */ bool bMark = false, bDone = false; int32 Gone = 0; FString Jobs; /** Dents and broken glass. */ FString Look; };
 /** What stands with the bus, or hangs on it: a car or a motorcycle that he brought along. It is there again the next time. */
-struct FDHCamp { FString Kind, Plate; FLinearColor Colour = FLinearColor(.1f, .1f, .1f); float Hp = 100.f, Age = .4f, Dirt = .5f, End = -1.f; /** 0 on the ground, 1 on the rack, 2 on a hook, 3 rolled into something. */ int32 How = 0, Id = 0; /** What it hangs on or lies in: -1 the bus. */ int32 Host = -1; /** Its place in the garage, or -1. */ int32 Own = -1; bool bTruck = false, bPolice = false; FVector Spot = FVector(0); FRotator Turn = FRotator(0.); };
+struct FDHCamp { FString Kind, Plate, Look; FLinearColor Colour = FLinearColor(.1f, .1f, .1f); float Hp = 100.f, Age = .4f, Dirt = .5f, End = -1.f; /** 0 on the ground, 1 on the rack, 2 on a hook, 3 rolled into something. */ int32 How = 0, Id = 0; /** What it hangs on or lies in: -1 the bus. */ int32 Host = -1; /** Its place in the garage, or -1. */ int32 Own = -1; bool bTruck = false, bPolice = false; FVector Spot = FVector(0); FRotator Turn = FRotator(0.); };
 
 /** Somebody in the rooms over the garage. Room 13 is the chair, 100 the back of the bus, -1 none yet. */
 struct FDHGuest { int32 Id = 0; FString Name, Kind, Secret; int32 Look = 0, Money = 0, Room = -1, Nights = 0; bool bWoman = false, bLiar = false, bPaid = false, bPayer = false, bTired = false, bCash = false, bTold = false; float Nerve = .3f, Mood = .5f, Trust = 0.f, Fed = 1.f; };

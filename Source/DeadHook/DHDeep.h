@@ -20,7 +20,7 @@ public:
 	/** A car nobody will drive again: Bare: without wheels, on blocks. */
 	void Husk(const FString& Kind, FLinearColor Colour, const FVector& Ground, float Yaw, bool bBare, bool bCover = false, bool bExtra = false);
 	/** How far he is trusted below: -1 not welcome, 0 stranger, up to 4, one of them. */ int32 Rank() const; static const TCHAR* RankName(int32 I); void Trust(int32 By);
-	FString Try(const FString& Rl, int32 Row = 0); int32 Souls() const { int32 N = 0; for (const FPlace& P : Places) N += P.Folk.Num(); return N; } float GateOpen = 0.f, GateWay = -1.f; float& T2(const TCHAR* W) const { return T(W); }
+	FString Try(const FString& Rl, int32 Row = 0); const FString& RatName() const { return RatMesh; } int32 Souls() const { int32 N = 0; for (const FPlace& P : Places) N += P.Folk.Num(); return N; } float GateOpen = 0.f, GateWay = -1.f; float& T2(const TCHAR* W) const { return T(W); }
 private:
 	struct FHold { FString Set; FVector At; float R; bool bDeep; bool bShown = true, bWasDone = false; }; TArray<FHold> Holds;
 	ADHCity* C() const; ADHNick* N() const; UDHState* S() const; ADHStory* Y() const; int32 K(const TCHAR* W) const; void Set(const TCHAR* W, int32 V); float& T(const TCHAR* W) const; void Earn(int32 M); bool Spend(int32 V, bool bGame = false); void Side(FPlace& P); bool bCaught = false;

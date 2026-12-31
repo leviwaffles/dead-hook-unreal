@@ -131,3 +131,30 @@ float4 DhRain(float2 Uv, float4 S, float3 C, float T, float Rain)
 	float3 dir = normalize(v), toc = normalize(C - p), side = normalize(cross(dir, toc)); float d = length(C - p), w = max(.0024, d * .0016);
 	float a = smoothstep(.5, 1.6, d) * smoothstep(Box.x * .5, Box.x * .32, d) * (.0024 / w) * Rain; return float4(p + side * (Uv.x - .5) * w + dir * (Uv.y - .5) * (.30 + S.w * .22), a);
 }
+
+// Dents pushed into a car, up to four: where (metres, x right, y up, z back) and how deep. Everything fixed to the metal goes with it.
+float DhDents(float3 p, float4 A, float4 B, float4 C, float4 D) { float h = 0.; float4 Q[4] = { A, B, C, D }; for (int i = 0; i < 4; i++) h += Q[i].w * smoothstep(.75, 0., length(p - Q[i].xyz)); return h; }
+float DhDentDeep(float3 p, float4 A, float4 B, float4 C, float4 D) { float h = DhDents(p, A, B, C, D); return h * (.55 + (DhNoise(p.zy * 9. + p.x * 5.) * 1.2 - .1) * .75); }
+float3 DhDentMove(float3 p, float4 A, float4 B, float4 C, float4 D) { float h = DhDentDeep(p, A, B, C, D); return h > 0. ? -normalize(float3(p.x, (p.y - .7) * .6, p.z * .7) + 1e-4) * h : 0.; }
+float3 DhDentTilt(float3 p, float3 n, float4 A, float4 B, float4 C, float4 D)
+{
+	float h = DhDents(p, A, B, C, D); if (h < .002) return 0.; const float e = .025; float m = DhDentDeep(p, A, B, C, D); float3 g = float3(DhDentDeep(p + float3(e, 0, 0), A, B, C, D), DhDentDeep(p + float3(0, e, 0), A, B, C, D), DhDentDeep(p + float3(0, 0, e), A, B, C, D)) - m; g /= e; g -= n * dot(g, n);
+	float3 k = float3(DhNoise(p.yz * 23.), DhNoise(p.xz * 23.), DhNoise(p.xy * 23.)) - .5; return g * .9 + k * saturate(h * 5.) * .45;
+}
+// What a blow leaves in the glass: a crushed spot, rays of uneven length and broken rings between them; from .93 on a hole with a ragged edge.
+float DhCrack(float3 p, float3 n, float4 H, float Wide)
+{
+	if (H.w <= 0.) return 0.; float3 q = p - H.xyz; bool flank = abs(n.x) > .6; if (flank ? abs(q.x) > .5 : abs(q.z) > 1.1) return 0.; float2 c = flank ? q.zy : float2(q.x, q.y / max(abs(n.z), .3)); float s = H.w, R = lerp(.13, .85, s * s * .6 + s * .4), r = length(c); if (r > R) return 0.;
+	float seed = frac(H.x * 3.7 + H.y * 7.1 + H.z * 1.9) * 40., ck = 0., ang = atan2(c.y, c.x) / 6.28318 + .5;
+	for (int j = 0; j < 2; j++)
+	{
+		float N = floor(j == 0 ? lerp(9., 19., s) : lerp(17., 37., s)), a = ang + (DhNoise(c * 16. + seed) - .5) * .018 + (DhNoise(c * 70. + seed) - .5) * .004 / max(r * 8., .3), k = floor(a * N); float2 u = DhHash22(float2(fmod(k + N, N) + j * 50., seed)); float f = frac(a * N) - .22 - .56 * u.x, len = R * (j == 0 ? .3 + .7 * u.y : .12 + .3 * u.y);
+		ck = max(ck, smoothstep(Wide, Wide * .3, abs(f) / N * 6.28318 * r) * smoothstep(len, len * .55, r) * (j == 0 ? 1. : .7));
+		if (j == 0) { float dev = (frac(a * N) - .5) / N * 6.28318, t = pow(max(r * cos(dev) / R, 0.), .6) * (4. + 5. * s) + (u.x - .5) * .7 * (frac(a * N) - .5) + u.y * .3; float2 v = DhHash22(float2(floor(t) + 3., fmod(k + N, N) + seed)); float slope = max(.6 * (4. + 5. * s) * pow(max(r / R, .001), -.4) / R, 1.); ck = max(ck, smoothstep(Wide, Wide * .3, abs(frac(t) - .5) / slope) * step(.42, v.x) * smoothstep(R * .62, R * .2, r) * .7); }
+	}
+	float core = smoothstep(.012 + .035 * s, .004, r + (DhNoise(c * 90. + seed) - .5) * .022) * (.55 + .45 * DhNoise(c * 260.)); return saturate(max(ck * lerp(1., .55, r / R), core));
+}
+bool DhGone(float3 p, float3 n, float4 H)
+{
+	if (H.w < .93) return false; float3 q = p - H.xyz; bool flank = abs(n.x) > .6; if (flank ? abs(q.x) > .5 : abs(q.z) > 1.1) return false; float2 c = flank ? q.zy : q.xy; float a = atan2(c.y, c.x); return length(c) < .30 + (DhNoise(float2(a * 5. + 9., H.z)) - .5) * .20 + (DhNoise(float2(a * 17. + 60., 3.)) - .5) * .10;
+}

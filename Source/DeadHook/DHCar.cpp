@@ -10,6 +10,7 @@
 #include "Components/AudioComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -60,7 +61,7 @@ void ADHCar::Show()
 	const int32 P = Body->GetMaterialIndex(TEXT("paint"));
 	if (P >= 0 && BodyMesh) if (UMaterialInstanceDynamic* M = Body->CreateDynamicMaterialInstance(P, BodyMesh->GetMaterial(P))) { M->SetVectorParameterValue(TEXT("col"), Paint); if (Kind == TEXT("tow")) M->SetVectorParameterValue(TEXT("col2"), FLinearColor(.1067f, .0887f, .0595f, 1.f)); M->SetScalarParameterValue(TEXT("age"), Age); M->SetScalarParameterValue(TEXT("dirt"), Dirt); }
 	auto Lamp = [this](FName Slot) { const int32 I = Body->GetMaterialIndex(Slot); return I >= 0 && BodyMesh ? Body->CreateDynamicMaterialInstance(I, BodyMesh->GetMaterial(I)) : nullptr; };
-	HeadMat = Lamp(TEXT("lamp_head")); TailMat = Lamp(TEXT("lamp_tail")); BeaconMat = Lamp(TEXT("beacon")); Lamps(0.f); Drive(0.f);
+	HeadMat = Lamp(TEXT("lamp_head")); TailMat = Lamp(TEXT("lamp_tail")); BeaconMat = Lamp(TEXT("beacon")); Lamps(0.f); Drive(0.f); if (bWorn) { bWorn = false; Crumple(); }
 }
 
 void ADHCar::Lamps(float BrakeNow)
@@ -68,7 +69,7 @@ void ADHCar::Lamps(float BrakeNow)
 	if (HeadMat) HeadMat->SetScalarParameterValue(TEXT("glow"), bLightsOn ? 60.f : 0.f);
 	const float T = (bLightsOn ? 2.2f : 0.f) + BrakeNow * 12.f; if (TailMat) TailMat->SetScalarParameterValue(TEXT("glow"), T);
 	const ADHBus* Bs = bLightsOn ? ADHBus::Get(this) : nullptr; const bool bInside = Bs && Bs->bIn && Bs->Car != this; /* the second one goes through walls: not while somebody sits behind them */
-	for (int32 I = 0; I < Heads.Num(); I++) Heads[I]->SetVisibility(bLightsOn && !(I && bInside));
+	for (int32 I = 0; I < Heads.Num(); I++) Heads[I]->SetVisibility(bLightsOn && !LampOut[I] && !(I && bInside));
 	Tail->SetVisibility(T > .05f); Tail->SetIntensity(T * .45f);
 }
 
@@ -89,7 +90,7 @@ void ADHCar::BeginPlay()
 			T->SetRelativeLocationAndRotation(Spot(P[L]), FRotator(0., S * 90., 0.)); T->SetCastShadow(false);
 		}
 	UPhysicalMaterial* Slick = NewObject<UPhysicalMaterial>(this); Slick->Friction = .28f; Slick->Restitution = .12f; Slick->bOverrideFrictionCombineMode = true; Slick->FrictionCombineMode = EFrictionCombineMode::Min; Hull->SetPhysMaterialOverride(Slick); Cabin->SetPhysMaterialOverride(Slick);
-	Hull->SetSimulatePhysics(true); Hull->SetMassOverrideInKg(NAME_None, Mass, true);  Hull->SetLinearDamping(.015f); Hull->SetAngularDamping(.45f); Settle(); Hull->SetNotifyRigidBodyCollision(false);
+	Hull->SetSimulatePhysics(true); Hull->SetMassOverrideInKg(NAME_None, Mass, true);  Hull->SetLinearDamping(.015f); Hull->SetAngularDamping(.45f); Settle(); Hull->SetNotifyRigidBodyCollision(true); Hull->OnComponentHit.AddUniqueDynamic(this, &ADHCar::Touched); if (FBodyInstance* Bi = Hull->GetBodyInstance()) Bi->SetMaxDepenetrationVelocity(250.f);
 	if (bPolice) PoliceKit();
 	if (Kind == TEXT("tow")) { Gear = NewObject<UDHTow>(this); Gear->RegisterComponent(); }
 }
@@ -127,6 +128,7 @@ void ADHCar::Configure(const FString& What, FLinearColor Colour, float HowOld, f
 	const auto& Ax = C->GetArrayField(TEXT("axles")); Axles = FVector2D(Ax[0]->AsNumber(), Ax[1]->AsNumber()); const auto& Rf = C->GetArrayField(TEXT("roof")); Roof = FVector2D(Rf[0]->AsNumber(), Rf[1]->AsNumber()); SteeringAt = V3(C->GetArrayField(TEXT("steering"))); { const auto& Ws = C->GetArrayField(TEXT("windshield")); const auto& Gh = C->GetArrayField(TEXT("glass_half")); if (Ws.Num() > 3 && Gh.Num() > 1) { Pane = FVector4(Ws[0]->AsNumber(), Ws[1]->AsNumber(), Ws[2]->AsNumber(), Ws[3]->AsNumber()); PaneBy = FVector(Gh[0]->AsNumber(), Gh[1]->AsNumber(), N(C, TEXT("glass_v"), .6)); } } DriverAt = V3(C->GetArrayField(TEXT("driver")));
 	const auto L = C->GetObjectField(TEXT("lamps")); HeadAt = V3(L->GetArrayField(TEXT("head")).Last()->AsArray()); TailAt = V3(L->GetArrayField(TEXT("tail"))[0]->AsArray()); const auto S = C->GetObjectField(TEXT("spec")); Mass = N(S, TEXT("kg"), 1600.); Push = N(S, TEXT("push"), 11000.); Top = N(S, TEXT("top"), 55.); Pay = int32(N(S, TEXT("pay"), 300.)); Tires = N(S, TEXT("grip"), 1.); Hurts = N(S, TEXT("hurt"), 1.); S->TryGetStringField(TEXT("name"), Title); S->TryGetStringField(TEXT("type"), Sort); Rams = N(S, TEXT("ram"), 1.); if (What != TEXT("tow")) Toughness = Mass > 5000.f ? 2.f : 1.f;
 	auto M = [&](const TCHAR* P) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s_%s.%s_%s"), *What, P, *What, P), nullptr, LOAD_NoWarn | LOAD_Quiet); }; BodyMesh = M(TEXT("body")); SteeringMesh = M(TEXT("steering")); WheelMesh = M(TEXT("wheel")); TwinMesh = Dual > 0.f ? M(TEXT("wheel2")) : nullptr; Show();
+	if (Age > .78f && !bLaw && !IsBike() && What != TEXT("tow") && What != TEXT("basebus") && FMath::FRand() < .8f) { for (int32 I = FMath::RandRange(1, 3); I > 0; I--) Dent(FVector(Size.Y * (FMath::RandBool() ? 1. : -1.), FMath::FRandRange(.45, .8), FMath::FRandRange(-.48, .48) * Size.X), FMath::FRandRange(.07f, .16f)); if (FMath::FRand() < .3f) Smash(Glass(FVector(FMath::FRandRange(-.8, .8), 0., FMath::FRand() < .7f ? -9. : 9.), FMath::FRandRange(.1, .8)), FMath::FRandRange(.2f, .7f)); }
 }
 
 void ADHCar::PoliceKit()
@@ -202,7 +204,7 @@ void ADHCar::Swing(const FString& Part, bool bOpen)
 {
 	const TSharedPtr<FJsonObject> D = Data(Kind); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; if (!D || !D->TryGetArrayField(TEXT("parts"), A) || !A->ContainsByPredicate([&](const TSharedPtr<FJsonValue>& X) { return X->AsObject()->GetStringField(TEXT("name")) == Part; })) return; Ajar.FindOrAdd(Part, TPair<float, float>(0.f, 0.f)).Value = bOpen ? 1.f : 0.f; if (!bOpen || bCut) return;
 	auto Hang = [&](const FString& M) { UStaticMesh* Sm = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s_%s.%s_%s"), *Kind, *M, *Kind, *M), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!Sm) return false; UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this); C->SetupAttachment(Visual); C->SetStaticMesh(Sm); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); const TArray<FName> Sl = Sm->GetStaticMaterials().Num() ? C->GetMaterialSlotNames() : TArray<FName>(); for (int32 I = 0; I < Sl.Num(); I++) { const int32 B = Body->GetMaterialIndex(Sl[I]); if (B >= 0) C->SetMaterial(I, Body->GetMaterial(B)); } C->RegisterComponent(); Cuts.Add(C); return true; };
-	if (!Hang(TEXT("shell"))) { UE_LOG(LogTemp, Error, TEXT("No pieces for %s"), *Kind); Ajar.Reset(); return; } for (const auto& X : *A) Hang(FString::Printf(TEXT("part%d"), int32(X->AsObject()->GetNumberField(TEXT("tag"))))); bCut = true; Body->SetVisibility(false);
+	if (!Hang(TEXT("shell"))) { UE_LOG(LogTemp, Error, TEXT("No pieces for %s"), *Kind); Ajar.Reset(); return; } for (const auto& X : *A) Hang(FString::Printf(TEXT("part%d"), int32(X->AsObject()->GetNumberField(TEXT("tag"))))); bCut = true; Body->SetVisibility(false); if (bWorn) Crumple();
 	const TArray<TSharedPtr<FJsonValue>>* H = nullptr; if (D->TryGetArrayField(TEXT("hold"), H) && H->Num() > 3) // the bulb in a trunk: whoever lies in there can be seen at night
 	{
 		const double W = (*H)[0]->AsNumber(), F = (*H)[1]->AsNumber(), Z0 = (*H)[2]->AsNumber(), Z1 = (*H)[3]->AsNumber(); bool bLid = false; D->TryGetBoolField(TEXT("lid"), bLid); UPointLightComponent* L = NewObject<UPointLightComponent>(this); L->SetupAttachment(Hull); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(bLid ? 1.6f : 2.6f); L->SetLightColor(FLinearColor(1.f, .84f, .62f)); L->SetAttenuationRadius((1.5 + FMath::Max(.4, Z1 - Z0) * .6) * 100.); L->SetCastShadows(false); L->SetSourceRadius(2.f); L->SetRelativeLocation(Spot(FVector(W * .55, bLid ? FMath::Max(double(Belt) + .12, F + .9) : Size.Z - .25, bLid ? Z1 - .12 : FMath::Lerp(Z0, Z1, .7)))); L->SetVisibility(false); L->RegisterComponent(); TrunkLamp = L;
@@ -222,13 +224,13 @@ void ADHCar::Hinges(float Dt)
 
 void ADHCar::Tick(float Dt)
 {
-	Super::Tick(Dt); if (bCut) Hinges(Dt); Dt = FMath::Clamp(Dt, .002f, .04f);
+	Super::Tick(Dt); if (FMath::Abs(Hp - HpSeen) > .01f) Watch(); if (bCut) Hinges(Dt); Dt = FMath::Clamp(Dt, .002f, .04f);
 	if (bStill || bAnchored) { Clock += Dt; Sounds(Dt); LastV = FVector(0); if (bDriven) Lamps(Brake); return; }
 	if (!bHitched && !bAnchored) if (ADHTown* T = ADHTown::Get(this)) { const bool bGround = T->Carries(GetActorLocation(), this); if (bGround == bAdrift) { bAdrift = !bGround; Freeze(bAdrift); } if (bAdrift) return; } // no street there yet: wait for it
 	Clock += Dt; Sounds(Dt); if (bPlayer || Blades.Num()) Wipe(Dt); if (bPlayer && !IsBike()) if (ADHCity* Cy = ADHCity::Get(this)) if (ADHNick* Nk = Cy->Nick()) if (Nk->Car == this) Wheel(Nk->Moving());
 	if (BarMats.Num() == 2) { const float P = FMath::Fmod(Clock * 2.6f, 1.f); for (int32 I = 0; I < 2; I++) { const bool bLit = bSiren && (I ? P > .5f : P < .5f) && FMath::Fmod(P * 6.f, 1.f) < .62f; BarMats[I]->SetScalarParameterValue(TEXT("glow"), bLit ? 45.f : .15f); BarLights[I]->SetVisibility(bLit); BarLights[I]->SetIntensity(75.f); } }
 	if (bHitched) return;
-	const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; KnockBy = Hit; if (Kind != TEXT("tow") && Kind != TEXT("basebus") && !IsBike()) Hp = FMath::Max(0.f, Hp - FMath::Clamp((Hit - 1.2f) / 11.f, 0.f, 1.f) * 21.f * Hurts * Beaten * (bPolice ? .75f : 1.f)); else Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness * Beaten); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
+	Hold(Dt); const FVector V = Hull->GetPhysicsLinearVelocity() * .01; Knock = FMath::Max(0.f, Knock - Dt); if (LastV.SizeSquared() > 1. || V.SizeSquared() > 1.) { const float Hit = (V - LastV).Size(); if (Hit > 2.6f && Knock <= 0.f && Clock > 1.f) { Knock = .6f; KnockBy = Hit; if (Kind != TEXT("tow") && Kind != TEXT("basebus") && !IsBike()) Hp = FMath::Max(0.f, Hp - FMath::Clamp((Hit - 1.2f) / 11.f, 0.f, 1.f) * 21.f * Hurts * Beaten * (bPolice ? .75f : 1.f)); else Hp = FMath::Max(0.f, Hp - (Hit - 2.f) * (Hit - 2.f) * .55f * FMath::Min(1.f, 1700.f / Mass) / Toughness * Beaten); Impact(Hit, (LastV - V).GetSafeNormal()); if (ADHCity* City = ADHCity::Get(this)) City->Crashed(this, Hit); } }
 	if (Alarm > 0.f) Alarm -= Dt;
 	if (bCoast && (bDriven || V.SizeSquared() < 2.25)) bCoast = false; if (!bDriven && V.SizeSquared() < .0009) Idle++; else Idle = 0;
 	if (Idle > 90) { if (Hull->IsAnyRigidBodyAwake()) Hull->PutAllRigidBodiesToSleep(); return; } // parked and settled
@@ -285,7 +287,7 @@ void ADHCar::Drive(float Dt)
 			Spin[I] = FMath::Fmod(Spin[I] + Turn[I] * Dt, UE_TWO_PI); Comp[I] = FMath::Lerp(Comp[I], C, FMath::Min(1.f, Dt * 25.f));
 		}
 		const FVector At(Rest.X + (I > 1 && TwinMesh ? Dual * .5 * Side : 0.), Rest.Z, WheelRadius + FMath::Clamp(Comp[I] - .14f, -.12f, .10f));
-		Wheels[I]->SetRelativeLocationAndRotation(At * 100., FQuat(FVector::ZAxisVector, I < 2 ? SteerNow : 0.f) * FQuat(FVector::XAxisVector, Spin[I]) * FQuat(FVector::ZAxisVector, Side > 0. ? 0. : UE_DOUBLE_PI));
+		Wheels[I]->SetRelativeLocationAndRotation(At * 100., FQuat(FVector::ZAxisVector, I < 2 ? SteerNow : 0.f) * FQuat(FVector::YAxisVector, Bent[I]) * FQuat(FVector::XAxisVector, Spin[I]) * FQuat(FVector::ZAxisVector, Side > 0. ? 0. : UE_DOUBLE_PI));
 	}
 	if (!bMove) return;
 	if (Drift > .01f && Ground > 1)
@@ -300,4 +302,72 @@ void ADHCar::Drive(float Dt)
 	else if (bSlip && !bPlayer && Ground > 2) Hull->AddTorqueInRadians(Up * Steer * FMath::Sign(Speed) * Mass * 3.2 * 1e4);
 	LastV = V; Hull->AddForce(-V * V.Size() * .42 * (Mass / 1600.) * 100.); if (Ground) Hull->AddForce(-Up * FMath::Abs(Speed) * Mass * 1.2);
 	Steering->SetRelativeRotation(FQuat(FVector::XAxisVector, .42) * FQuat(FVector::YAxisVector, SteerNow * 6.));
+}
+
+// ---- dents, glass and lamps: as in the old game --------------------------------------------------------------------------------
+FVector ADHCar::Own(const FVector& World) const { const FVector L = Body->GetComponentTransform().InverseTransformPosition(World) * .01; return FVector(L.X, L.Z, L.Y); }
+void ADHCar::Dent(const FVector& At, float Much)
+{
+	const bool bBike = IsBike(), bBus = Kind == TEXT("basebus"); for (int32 I = 0; I < 4 && !bBike; I++) { const double X = I % 2 ? 1. : -1.; if (FMath::Abs(At.Z - (I < 2 ? Axles.X : Axles.Y)) < .8 && At.X * X > .3) Bent[I] = FMath::Clamp(Bent[I] - float(X) * Much * .45f, -.16f, .16f); } // knocks the nearest wheel out of true
+	const float Near = bBike ? .4f : .5f, More = bBike ? .4f : .5f, Most = bBike ? .13f : bBus ? .08f : .36f, First = bBike ? FMath::Min(Much * .6f, .11f) : FMath::Min(Much, bBus ? .06f : .32f); HpSeen = Hp;
+	for (FVector4& D : Dents) if (D.W > 0. && FVector::Dist(FVector(D), At) < Near) { D.W = FMath::Min(D.W + Much * More, double(Most)); Crumple(); return; } Dents[DentI] = FVector4(At, First); DentI = (DentI + 1) % 4; Crumple();
+}
+FVector ADHCar::Glass(const FVector& P, double Up) const
+{
+	const double Yb = Belt, Yr = Size.Z - .07, T = Up < 0. ? FMath::Clamp((P.Y - Yb) / FMath::Max(.1, Yr - Yb), .04, .92) : Up, Wide = FMath::Lerp(PaneBy.X, PaneBy.Y, T), Zf = FMath::Lerp(Pane.X, Pane.Z, T), Deck = Roof.Y + .45, Zr = FMath::Lerp(Deck, Roof.Y, T), H = FMath::Lerp(Yb, Yr, T);
+	if (FMath::Abs(P.X) / Size.Y > FMath::Abs(P.Z) / (Size.X * .5) && P.Z > Pane.X + .15 && P.Z < Deck - .1) return FVector(FMath::Sign(P.X) * Wide, H, FMath::Clamp(P.Z, Zf + .15, FMath::Max(Zf + .15, Zr - .1))); return FVector(FMath::Clamp(P.X, FMath::Min(0., .18 - Wide), FMath::Max(0., Wide - .18)), H, P.Z < (Zf + Zr) * .5 ? Zf : Zr);
+}
+bool ADHCar::Smash(const FVector& At, float Hard)
+{
+	if (IsBike() || PaneBy.X <= 0.) return false; const bool bFront = FMath::Abs(At.X) < PaneBy.Y * .97 && At.Z < 0.; const double Out = .93, Cap = bFront ? .92 : 1.; int32 Least = 0; // a windshield only cracks
+	for (FVector4& B : Blows) if (B.W > 0. && FVector::Dist(FVector(B), At) < (FMath::Abs(At.X) > .55 ? .40 : .22)) { const double Was = B.W; B.W = FMath::Min(Cap, Was + Hard * .6); Crumple(); return Was < Out && B.W >= Out; }
+	for (int32 I = 1; I < 4; I++) if (Blows[I].W < Blows[Least].W) Least = I; if (Blows[Least].W > 0.) for (int32 I = 0; I < 4; I++) if (Blows[I].W <= 0.) Least = I; Blows[Least] = FVector4(At, FMath::Clamp(double(Hard), .1, Cap)); Crumple(); return Blows[Least].W >= Out;
+}
+void ADHCar::Touched(UPrimitiveComponent* Mine, AActor* Other, UPrimitiveComponent* Its, FVector Force, const FHitResult& H) { if (ADHCar* O = Cast<ADHCar>(Other)) { if (Bumped <= 0.f) WasUp = LastV.Z; Bumped = .5f; if (O->Bumped <= 0.f) O->WasUp = O->LastV.Z; O->Bumped = .5f; } }
+/** Two boxes that dig into one another can shoot apart. Tons of car rock and slide when they are rammed, they do not fly. */
+void ADHCar::Hold(float Dt)
+{
+	if (Bumped <= 0.f || IsBike()) return; Bumped -= Dt; const double Hv = FMath::Clamp((Mass - 1200.) / 3400., 0., 1.); FVector V = Hull->GetPhysicsLinearVelocity(), W = Hull->GetPhysicsAngularVelocityInRadians(); const FVector V0 = V, W0 = W, Up = GetActorUpVector();
+	V.Z = FMath::Min(V.Z, FMath::Max(double(WasUp), FMath::Lerp(2.2, .3, Hv)) * 100.); const FVector Gain = (V - LastV * 100.) * FVector(1, 1, 0); const double Most = FMath::Lerp(1400., 550., Hv); if (Gain.Size() > Most && V.Size2D() > LastV.Size2D() * 100. + Most) { const FVector G = Gain.GetSafeNormal() * Most; V.X = LastV.X * 100. + G.X; V.Y = LastV.Y * 100. + G.Y; }
+	if (Up.Z > .5) { const FVector Tip = W - FVector(0, 0, W.Z); const double Tm = FMath::Lerp(2.4, .7, Hv); if (Tip.Size() > Tm) W = Tip.GetSafeNormal() * Tm + FVector(0, 0, W.Z); W.Z = FMath::Clamp(W.Z, -FMath::Lerp(4., 1.6, Hv), FMath::Lerp(4., 1.6, Hv)); }
+	if (!V.Equals(V0, 1.)) Hull->SetPhysicsLinearVelocity(V); if (!W.Equals(W0, .01)) Hull->SetPhysicsAngularVelocityInRadians(W);
+}
+/** It ran into something that way, and lost this much speed at once. */
+void ADHCar::Impact(float Hit, const FVector& Dir)
+{
+	HpSeen = Hp; const FVector L0 = Body->GetComponentTransform().InverseTransformVectorNoScale(Dir); if (L0.Size2D() < .35) return; /* only a landing */ const double Hw = Size.Y, L = Size.X * .5, S = FMath::Max(FMath::Abs(L0.X) / Hw, FMath::Abs(L0.Y) / L); const float F = FMath::Clamp((Hit - 1.2f) / 11.f, 0.f, 1.f); if (F <= .02f || S < 1e-4) return;
+	FVector P(FMath::Clamp(L0.X / S, -Hw, Hw), FMath::Clamp(Belt * .72, .4, 1.), FMath::Clamp(L0.Y / S, -L, L)); for (double Z : { double(Axles.X), double(Axles.Y) }) if (FMath::Abs(P.Z - Z) < .75 && FMath::Abs(P.X) > Hw * .6) { P.Y = WheelRadius * 1.9; break; } if (IsBike()) P = FVector(FMath::Clamp(P.X, -.2, .2), .7, FMath::Clamp(P.Z, -.6, .6));
+	Dent(P, IsBike() ? F * .2f : F * .34f * FMath::Lerp(1.f, Hurts, .6f)); for (int32 I = 0; I < 2; I++) { const FVector Q((I ? 1. : -1.) * FMath::Abs(HeadAt.X), HeadAt.Y, HeadAt.Z); if (F > .3f && FVector::Dist(Q, P) < .85) for (const FVector4& D : Dents) if (D.W > .20 && FVector::Dist(FVector(D), Q) < .85) LampOut[I] = true; }
+	if (F > .22f && !IsBike()) { Smash(Glass(P, .20), F * .9f + .1f); if (ADHCity* C = ADHCity::Get(this)) C->Sound(*FString::Printf(TEXT("glass_%d"), FMath::RandRange(0, 1)), GetActorLocation(), .55f); }
+}
+void ADHCar::Mend() { for (int32 I = 0; I < 4; I++) { Dents[I] = Blows[I] = FVector4(0, 0, 0, 0); Bent[I] = 0.f; } LampOut[0] = LampOut[1] = false; DentI = 0; HpSeen = Hp; if (bWorn) Crumple(); }
+/** Something else changed its health: straightened out again, or it comes back from a save and has been through something. */
+void ADHCar::Watch()
+{
+	const float Was = HpSeen; HpSeen = Hp; if (Hp > Was) { if (Hp >= 97.f && Hp - Was > 1.f && Marked()) Mend(); return; } if (Was - Hp < 4.f || (Marked() && !bPuppet)) return;
+	if (bPuppet) { Dent(FVector(Size.Y * (FMath::RandBool() ? 1. : -1.), .6, FMath::FRandRange(-.46, .46) * Size.X), FMath::Min(.2f, (Was - Hp) * .012f)); return; } const int32 N = FMath::Clamp(int32((95.f - Hp) / 18.f), 0, 4); for (int32 I = 0; I < N; I++) Dent(FVector(Size.Y * (I % 2 ? 1. : -1.), .6, (I < 2 ? .42 : -.44) * Size.X), .10f);
+}
+FString ADHCar::Marks() const
+{
+	if (!Marked()) return FString(); FString R; for (int32 K = 0; K < 8; K++) { const FVector4& D = K < 4 ? Dents[K] : Blows[K - 4]; R += FString::Printf(TEXT("%.2f,%.2f,%.2f,%.3f;"), D.X, D.Y, D.Z, D.W); } for (float B : Bent) R += FString::Printf(TEXT("%.3f;"), B); return R + FString::Printf(TEXT("%d;%d"), int32(LampOut[0]), int32(LampOut[1]));
+}
+void ADHCar::Wear(const FString& M)
+{
+	HpSeen = Hp; TArray<FString> L; M.ParseIntoArray(L, TEXT(";")); if (L.Num() < 14) { if (Hp < 90.f) HpSeen = 100.f; return; } /* from before: the watch puts something there */
+	for (int32 K = 0; K < 8; K++) { TArray<FString> Q; L[K].ParseIntoArray(Q, TEXT(",")); if (Q.Num() == 4) (K < 4 ? Dents[K] : Blows[K - 4]) = FVector4(FCString::Atod(*Q[0]), FCString::Atod(*Q[1]), FCString::Atod(*Q[2]), FCString::Atod(*Q[3])); } for (int32 I = 0; I < 4; I++) Bent[I] = FCString::Atof(*L[8 + I]); LampOut[0] = L[12] == TEXT("1"); LampOut[1] = L[13] == TEXT("1"); Crumple();
+}
+/** Puts the marks where they can be seen. A car without any keeps its plain materials, which cost less. */
+void ADHCar::Crumple()
+{
+	if (!Body) return; if (!bWorn)
+	{
+		bWorn = true; for (int32 I = 0; I < Body->GetNumMaterials(); I++)
+		{
+			UMaterialInterface* M = Body->GetMaterial(I); const UMaterial* B = M ? M->GetMaterial() : nullptr; const FString Nm = B ? B->GetName() : FString(); if (Nm != TEXT("M_CarPaint") && Nm != TEXT("M_CarPart") && Nm != TEXT("M_CarGlass")) continue; UMaterialInterface* D = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Mat/%sDent.%sDent"), *Nm, *Nm), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!D) { UE_LOG(LogTemp, Error, TEXT("No %sDent"), *Nm); continue; }
+			UMaterialInstanceDynamic* X = UMaterialInstanceDynamic::Create(D, this); X->K2_CopyMaterialInstanceParameters(M); Body->SetMaterial(I, X); if (M == HeadMat) HeadMat = X; if (M == TailMat) TailMat = X; if (M == BeaconMat) BeaconMat = X;
+		}
+	}
+	auto Set = [&](UStaticMeshComponent* C) { if (!C) return; for (int32 I = 0; I < 4; I++) { C->SetCustomPrimitiveDataVector4(I * 4, Dents[I]); C->SetCustomPrimitiveDataVector4(16 + I * 4, Blows[I]); } if (C->ShadowCacheInvalidationBehavior != EShadowCacheInvalidationBehavior::Rigid) { C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; C->MarkRenderStateDirty(); } };
+	if (Cuts.Num()) for (int32 I = 0; I < Cuts.Num(); I++) if (Cuts[I]) for (int32 K = 0; K < Cuts[I]->GetNumMaterials(); K++) { const TArray<FName> Sl = Cuts[I]->GetMaterialSlotNames(); const int32 B = Sl.IsValidIndex(K) ? Body->GetMaterialIndex(Sl[K]) : -1; if (B >= 0) Cuts[I]->SetMaterial(K, Body->GetMaterial(B)); }
+	Set(Body); for (UStaticMeshComponent* C : Cuts) Set(C);
 }

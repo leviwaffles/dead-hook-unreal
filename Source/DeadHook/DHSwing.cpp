@@ -65,7 +65,7 @@ void ADHNick::Swing()
 	if (L.Num())
 	{
 		const float Tired = Stamina > .25f ? 1.f : .65f, M = W == 4 ? 9.f : A ? FMath::FRandRange(15.f, 22.f) * Tired * A->Hurt * (1.f + .12f * S->Grade.FindRef(A->Id)) * (bHeavy ? A->Id == TEXT("sledge") ? 2.3f * .62f : 2.3f : 1.f) : FMath::FRandRange(15.f, 22.f) * Tired * (bHeavy ? 2.3f : 1.f); const bool bBig = bHeavy || (bStrong && W != 4); Landed1++; Shake = FMath::Max(Shake, W == 4 ? .18f : bBig ? .52f : .26f); if (W != 4) Freeze(bBig ? .10f : .045f); City->Sound(*FString::Printf(TEXT("punch_%d"), FMath::RandRange(0, 9)), L[0].Value->GetActorLocation(), 1.f); const FVector Hit = L[0].Value->GetActorLocation(); bool bLaw = false, bInnocent = false;
-		for (const auto& Q : L) { ADHPerson* P = Q.Value; bLaw |= P->bCop; bInnocent |= !P->bFoe && !P->bKeep; const FVector To = (P->GetActorLocation() - Me).GetSafeNormal2D(); float M1 = M * (bStrong && W != 4 ? 2.f : 1.f); if (P->Dodges(Moves.Act, bBig || (A && A->Id == TEXT("sledge")), To, M1)) continue; if (W == 4 && FMath::FRand() < .22f) M1 = 999.f; P->Hurt(M1, To); P->Take(Moves.Act, To, bBig); }
+		for (const auto& Q : L) { ADHPerson* P = Q.Value; bLaw |= P->bCop; bInnocent |= !P->bFoe && !P->bKeep; const FVector To = (P->GetActorLocation() - Me).GetSafeNormal2D(); float M1 = M * (bStrong && W != 4 ? 2.f : 1.f); if (P->Dodges(Moves.Act, bBig || (A && A->Id == TEXT("sledge")), To, M1)) continue; if (W == 4 && FMath::FRand() < .22f) M1 = 999.f; P->bByHand = !A || A->Id == TEXT("knuckles"); P->Hurt(M1, To); P->Take(Moves.Act, To, bBig); }
 		if (A && A->Id != TEXT("crowbar")) Worked(Hit + FVector(0, 0, 40.)); if (bLaw) City->Crime(1.f, Me, TEXT("You hit an officer")); else if (bInnocent) City->Crime(.35f, Me, TEXT("They saw that")); return;
 	}
 	if (UDHSport* Sp = UDHSport::Get(this)) if (Sp->Punch(this, A ? FMath::Min(1.6, A->Far - .2) * 100. : 125., W == 4 ? TEXT("shove") : Moves.Act, bHeavy, W == 4, A && A->Id != TEXT("knuckles") ? 1.25f : 1.f)) return;
@@ -75,7 +75,10 @@ void ADHNick::Swing()
 }
 void ADHNick::Batter(ADHCar* C, const FVector& At, const FVector& Dir, bool bBar, bool bHeavy)
 {
-	ADHCity* City = ADHCity::Get(this); if (!City || !C) return; C->Hp = FMath::Max(FMath::Min(C->Hp, 8.f), C->Hp - (bBar ? bHeavy ? 6.f : 3.f : bHeavy ? 1.6f : .6f)); const bool bGlass = bBar && At.Z > C->GetActorLocation().Z + 15.; City->Sound(bGlass ? *FString::Printf(TEXT("glass_%d"), FMath::RandRange(0, 1)) : *FString::Printf(TEXT("crash_%d"), FMath::RandRange(0, 3)), At, bGlass ? .8f : bBar ? .35f : .15f, bGlass ? 1.f : bBar ? 1.3f : 1.6f); if (!bBar) City->Sound(TEXT("block_1"), At, .5f, .8f);
+	ADHCity* City = ADHCity::Get(this); if (!City || !C) return; C->Hp = FMath::Max(FMath::Min(C->Hp, 8.f), C->Hp - (bBar ? bHeavy ? 6.f : 3.f : bHeavy ? 1.6f : .6f)); const FVector P = C->Own(At), Gl = C->Glass(P); const bool bGlass = !C->IsBike() && P.Y > C->Belt + .03 && P.Y < C->Size.Z - .06 && FVector::Dist(Gl, P) < .40; C->HpSeen = C->Hp;
+	if (bGlass) { const bool bOut = C->Smash(Gl, bBar ? bHeavy ? .80f : .45f : bHeavy ? .34f : .16f); City->Sound(bBar || bOut ? *FString::Printf(TEXT("glass_%d"), FMath::RandRange(0, 1)) : *FString::Printf(TEXT("block_%d"), FMath::RandRange(0, 2)), At, bOut ? 1.f : bBar ? .7f : .4f, bBar || bOut ? 1.f : 1.3f); }
+	else { for (int32 I = 0; I < 2; I++) if (!C->LampOut[I] && (bBar || bHeavy) && FVector::Dist(FVector((I ? 1. : -1.) * FMath::Abs(C->HeadAt.X), C->HeadAt.Y, C->HeadAt.Z), P) < .42) { C->LampOut[I] = true; City->Sound(TEXT("glass_1"), At, .55f, 1.4f); } C->Dent(P, bBar ? bHeavy ? .17f : .10f : bHeavy ? .075f : .035f); City->Sound(*FString::Printf(TEXT("crash_%d"), FMath::RandRange(0, 3)), At, bBar ? .35f : .15f, bBar ? 1.3f : 1.6f); }
+	if (!bBar) City->Sound(TEXT("block_1"), At, .5f, .8f);
 	if (!C->bHitched && C->Hull) C->Hull->AddImpulseAtLocation(Dir.GetSafeNormal2D() * C->Mass * (bBar ? bHeavy ? .17 : .10 : .04) * 90., At); if (C->bAlarm) C->Alarm = 14.f; if (!C->bStolen && !C->bMine && !C->bPlayer && C != City->Truck) City->Crime(bBar ? .28f : .1f, At, TEXT("They saw that"));
 }
 /** After it lands: its sound, and wood gives out. */
@@ -133,8 +136,8 @@ void ADHNick::Armed(float Dt, bool bKeys, bool bHitL, bool bHeld)
 	if (bGun1) { Moves.Fight = FMath::Max(Moves.Fight, .4f); if (bFree1 && bHitL) Shoot(); Charge = HeldFor = 0.f; }
 	else if (bFree1)
 	{
-		if (Moves.Blow && Moves.Tm > .06f && bHitL) Queued = .45f; if (Moves.Blow && Moves.Blow != 4 && !(Moves.bHeavy) && Queued > 0.f && Moves.Tm > Moves.HitAt && Moves.Tm > Moves.Long * .68f) Moves.Blow = 0; if (bBlock) Queued = 0.f; HeldFor = bHeld && !bBlock ? HeldFor + Dt : 0.f;
-		if (!Moves.Blow) { if (Charge > 0.f && (HeldFor == 0.f || Stamina < .05f)) Punch(1, Charge > .35f); else if ((bHitL || Queued > 0.f) && !bBlock) Punch(1 + (Fist++ & 1)); else if (HeldFor > .5f) { Charge = FMath::Min(1.f, Charge + Dt / .55f); Moves.Fight = FMath::Max(Moves.Fight, 2.f); } }
+		if (Moves.Blow && Moves.Tm > .06f && bHitL) Queued = .45f; if (Moves.Blow && Moves.Blow != 4 && !(Moves.bHeavy) && Queued > 0.f && Moves.Tm > Moves.HitAt && Moves.Tm > Moves.Long * .68f) Moves.Blow = 0; HeldFor = bHeld && !bBlock ? HeldFor + Dt : 0.f;
+		if (!Moves.Blow) { if (Charge > 0.f && (HeldFor == 0.f || Stamina < .05f)) Punch(1, Charge > .35f); else if (bHitL || Queued > 0.f) Punch(1 + (Fist++ & 1)); /* from behind his guard too: it stays up */ else if (HeldFor > .5f) { Charge = FMath::Min(1.f, Charge + Dt / .55f); Moves.Fight = FMath::Max(Moves.Fight, 2.f); } }
 	}
 	else Charge = HeldFor = 0.f;
 	Moves.Steady = FMath::FInterpConstantTo(Moves.Steady, bAiming ? 1.f : 0.f, Dt, 5.f); Moves.Charge = Charge; Moves.Kicked = Kicked; Moves.bLoading = Loading > 0.f; Moves.Arm = bFree1 ? S->Hand : FString();

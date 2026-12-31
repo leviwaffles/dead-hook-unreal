@@ -277,7 +277,7 @@ void UDHSport::Crowd(bool bOn)
 }
 
 // ---- the harbor --------------------------------------------------------------------------------------------------------------
-bool UDHSport::Wet(const UObject* On, const FVector& P) { const double X = P.X * .01, Q = P.Y * .01; return Q > (X > West && X < East ? Quay : Bank) + .1 && P.Z > -1500.; }
+bool UDHSport::Wet(const UObject* On, const FVector& P) { const double X = P.X * .01, Q = P.Y * .01; return Q > (X > West && X < East ? Quay : Bank) + .1 && P.Z > -500.; } // below that are the tunnels and the rooms under the docks
 void UDHSport::Swim(float Dt)
 {
 	ADHNick* Nk = N(); const FVector Me = Nk->GetActorLocation(); auto Splash = [&](const FVector& P, float L, float Pt) { C()->Sound(TEXT("splash"), FVector(P.X, P.Y, Water * 100.), L, Pt); };
