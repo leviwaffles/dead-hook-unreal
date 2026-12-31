@@ -323,12 +323,13 @@ bool ADHCar::Smash(const FVector& At, float Hard)
 	for (FVector4& B : Blows) if (B.W > 0. && FVector::Dist(FVector(B), At) < (FMath::Abs(At.X) > .55 ? .40 : .22)) { const double Was = B.W; B.W = FMath::Min(Cap, Was + Hard * .6); Crumple(); return Was < Out && B.W >= Out; }
 	for (int32 I = 1; I < 4; I++) if (Blows[I].W < Blows[Least].W) Least = I; if (Blows[Least].W > 0.) for (int32 I = 0; I < 4; I++) if (Blows[I].W <= 0.) Least = I; Blows[Least] = FVector4(At, FMath::Clamp(double(Hard), .1, Cap)); Crumple(); return Blows[Least].W >= Out;
 }
-void ADHCar::Touched(UPrimitiveComponent* Mine, AActor* Other, UPrimitiveComponent* Its, FVector Force, const FHitResult& H) { if (ADHCar* O = Cast<ADHCar>(Other)) { if (Bumped <= 0.f) WasUp = LastV.Z; Bumped = .5f; if (O->Bumped <= 0.f) O->WasUp = O->LastV.Z; O->Bumped = .5f; } }
+void ADHCar::Touched(UPrimitiveComponent* Mine, AActor* Other, UPrimitiveComponent* Its, FVector Force, const FHitResult& H) { if (ADHCar* O = Cast<ADHCar>(Other)) { const float Fast = FMath::Max(Bumped > 0.f ? Came : float(LastV.Size()), O->Bumped > 0.f ? O->Came : float(O->LastV.Size())); if (Bumped <= 0.f) WasUp = LastV.Z; Bumped = .5f; if (O->Bumped <= 0.f) O->WasUp = O->LastV.Z; O->Bumped = .5f; Came = O->Came = Fast; } }
 /** Two boxes that dig into one another can shoot apart. Tons of car rock and slide when they are rammed, they do not fly. */
 void ADHCar::Hold(float Dt)
 {
-	if (Bumped <= 0.f || IsBike()) return; Bumped -= Dt; const double Hv = FMath::Clamp((Mass - 1200.) / 3400., 0., 1.); FVector V = Hull->GetPhysicsLinearVelocity(), W = Hull->GetPhysicsAngularVelocityInRadians(); const FVector V0 = V, W0 = W, Up = GetActorUpVector();
-	V.Z = FMath::Min(V.Z, FMath::Max(double(WasUp), FMath::Lerp(2.2, .3, Hv)) * 100.); const FVector Gain = (V - LastV * 100.) * FVector(1, 1, 0); const double Most = FMath::Lerp(1400., 550., Hv); if (Gain.Size() > Most && V.Size2D() > LastV.Size2D() * 100. + Most) { const FVector G = Gain.GetSafeNormal() * Most; V.X = LastV.X * 100. + G.X; V.Y = LastV.Y * 100. + G.Y; }
+	if (Bumped <= 0.f || IsBike() || bNoHold) return; Bumped -= Dt; const double Hv = FMath::Clamp((Mass - 1200.) / 3400., 0., 1.); FVector V = Hull->GetPhysicsLinearVelocity(), W = Hull->GetPhysicsAngularVelocityInRadians(); const FVector V0 = V, W0 = W, Up = GetActorUpVector();
+	V.Z = FMath::Min(V.Z, FMath::Max(double(WasUp), FMath::Min(FMath::Lerp(2.2, .3, Hv), .15 + Came * .2)) * 100.); const FVector Gain = (V - LastV * 100.) * FVector(1, 1, 0); const double Most = FMath::Lerp(1400., 550., Hv); if (Gain.Size() > Most && V.Size2D() > LastV.Size2D() * 100. + Most) { const FVector G = Gain.GetSafeNormal() * Most; V.X = LastV.X * 100. + G.X; V.Y = LastV.Y * 100. + G.Y; }
+	{ const double Lim = FMath::Max(double(Came) + .35, LastV.Size2D() + 9. * Dt) * 100., Is = V.Size2D(); if (Is > Lim) { V.X *= Lim / Is; V.Y *= Lim / Is; } }
 	if (Up.Z > .5) { const FVector Tip = W - FVector(0, 0, W.Z); const double Tm = FMath::Lerp(2.4, .7, Hv); if (Tip.Size() > Tm) W = Tip.GetSafeNormal() * Tm + FVector(0, 0, W.Z); W.Z = FMath::Clamp(W.Z, -FMath::Lerp(4., 1.6, Hv), FMath::Lerp(4., 1.6, Hv)); }
 	if (!V.Equals(V0, 1.)) Hull->SetPhysicsLinearVelocity(V); if (!W.Equals(W0, .01)) Hull->SetPhysicsAngularVelocityInRadians(W);
 }

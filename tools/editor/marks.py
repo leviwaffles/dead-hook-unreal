@@ -21,7 +21,7 @@ def part(glass):
     if glass: b.m.set_editor_property('blend_mode', U.BlendMode.BLEND_TRANSLUCENT); b.m.set_editor_property('translucency_lighting_mode', U.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING); b.m.set_editor_property('screen_space_reflections', True); b.out(x, 'Op', MP.MP_OPACITY)
     return b.done()
 def screen():
-    b = B('M_Screen'); uv = b.e(U.MaterialExpressionTextureCoordinate); t = b.tsam('t', 'T_smudge_c', uv); x = b.custom('float l = .86 + .14 * sin(UV.y * 200. * 3.14159); float2 q = abs(UV * 2. - 1.); float v = smoothstep(1.02, .75, max(q.x, q.y)) * .35 + .65; float g = dot(Tex.rgb, float3(.3, .59, .11)); return (lerp(g.xxx, Tex.rgb, .55) * float3(.92, 1.05, .98) * 1.5 + .006) * l * v * Power;', dict(Tex=(t, 'RGB'), UV=uv, Power=b.f('power', 1.)), [])
+    b = B('M_Screen'); uv = b.e(U.MaterialExpressionTextureCoordinate); t = b.tsam('t', 'T_smudge_c', uv); x = b.custom('float l = .86 + .14 * sin(UV.y * 200. * 3.14159); float2 q = abs(UV * 2. - 1.); float v = smoothstep(1.02, .75, max(q.x, q.y)) * .35 + .65; float3 c = max(Tex.rgb, 0.) * Gain; c = pow(c / (c + 1.), .8); float g = dot(c, float3(.3, .59, .11)); return (lerp(g.xxx, c, .55) * float3(.92, 1.05, .98) * 1.5 + .006) * l * v * Power;', dict(Tex=(t, 'RGB'), UV=uv, Power=b.f('power', 1.), Gain=b.f('gain', 14.)), [])
     b.m.set_editor_property('shading_model', U.MaterialShadingModel.MSM_UNLIT); b.out(x, '', MP.MP_EMISSIVE_COLOR); return b.done()
 def smear():
     b = B('M_Smear'); b.m.set_editor_property('material_domain', U.MaterialDomain.MD_POST_PROCESS); b.m.set_editor_property('blendable_location', U.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING); s = b.e(U.MaterialExpressionSceneTexture, scene_texture_id=U.SceneTextureId.PPI_POST_PROCESS_INPUT0)

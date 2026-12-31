@@ -93,3 +93,21 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - **Manholes** can be used without the bus. Covers over the rails lead straight down; any other one leads through a drain to the nearest.
 - **From a car into the bus**: Danny, when he is with the bus or along, empties any car that is left standing within 20 m of it, one person at a time. He lets go of it the moment somebody gets in. F behind the car still moves everybody at once.
 - **The hole in the subway wall** for the passage is walled up (`C_E0002`, set "plug") until the passage is dug; before, you could see out of the world through it.
+
+## The subway, people, and what blows leave behind (30 December 2026)
+- **Trains** are the original's: solid cars one walks into, doors that wait for whoever stands in them, everything loose inside is carried along, and a driver who brakes for whoever is on the rails. The timetable holds again as soon as nobody is below.
+- **The money car** goes round by itself in Free Roam: seven minutes after the start, half an hour after it was last robbed or let go. The old list of steps stays for LAN games and tests.
+- **The map below the street** is a sheet of its own with every car of every train; V switches to the city.
+- **Flung through the ceiling:** the harbour counted as water down to 15 m, so the rooms under the docks were "in the river" and Nick swam up. It now ends at 5 m. His movement also no longer turns being pushed out of a wall into speed.
+- **Blows from behind the guard** are allowed; the original didn't.
+- **Whoever is hit hits back**, by fist always, else by nerve.
+- **Pick-ups at the bus:** one car takes up to three people before it leaves; they jog, and it drives faster.
+- **The second tow truck:** one that is with the bus is that truck; no other appears at the yard. Copies that are already in a save are kept.
+- **Lights** go off when Nick gets out.
+- **Dents, cracked glass and dead lamps** are kept per car (eight dents, four blows) and saved.
+
+## Solid things nobody sees, parked cars, the motorcycle, the updater (30 December 2026, 6.1.0)
+- The pier's side walls began 11 m too early and stood unseen across the waterfront road at x = -118 and 118. They now begin at the harbour wall. The harbour wall itself was solid but not drawn beside the pier (118 to 128, -136 to -118): it is drawn now. `-Act=camp -Part=36 -From=x:y -To=x:y` walks a grid and names everything solid that has no picture; the streets from -260 to 260 are clean.
+- Cars that touch or stand in one another are let apart gently: push-out speed 4 m/s at most for the whole world, no car leaves a blow faster than whoever came into it, and saved cars that overlap are nudged clear before they are put down. 1.5 m/s was tried and made cars climb each other.
+- The motorcycle goes down only when there is something there: a wall, a car, a person. Any other jolt (a seam, an edge in the road) is ridden over. The log names what it hit.
+- The updater works like the first version's: it asks GitHub for the latest release, says so on the title screen, and does nothing until told to. It uses Windows' own curl, certutil and tar. The download is checked against GitHub's checksum. `swap.ps1` moves the old files aside after the game has closed and puts them back if anything is in the way. It needs a release asset called `DeadHook-<version>-Windows.zip` with a folder `Dead Hook` in it, in the repo named in `DefaultGame.ini`.

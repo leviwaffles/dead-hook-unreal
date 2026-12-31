@@ -64,7 +64,19 @@ void UDHGarage::Dress()
 	if (!Kept.Num() && S->Garage.Num() && Y && Y->Night <= 0) for (int32 I = 0; I < S->Garage.Num(); I++) CallCar(I);
 }
 static FVector Bay(int32 I) { return I < 3 ? FVector(650. + I * 330., -1100., 5.) : FVector(2500. + (I - 3) * 330., -1300., 5.); }
-void UDHGarage::CallCar(int32 I) { UDHState* S = UDHState::Get(this); ADHCity* C = ADHCity::Get(this); if (!S->Garage.IsValidIndex(I)) return; FDHOwned& O = S->Garage[I]; const bool bLeft = !O.At.IsZero(); /* where he left it */ const FVector P = bLeft ? FVector(O.At * 100., 5.) : Bay(I); const double Yr = FMath::DegreesToRadians(O.Yaw); ADHCar* V = C->Spawn(O.Kind, FVector2D(P.X, P.Y) * .01, bLeft ? FVector2D(FMath::Cos(Yr), FMath::Sin(Yr)) : FVector2D(0, -1), false, O.Colour); V->bMine = V->bKeep = V->bStolen = true; V->bLocked = false; V->Hp = O.Hp; V->Wear(O.Look); Kept.SetNum(FMath::Max(Kept.Num(), I + 1)); Kept[I] = V; }
+/** How far, and which way, the first has to go to be clear of the second; as boxes on the ground. */
+static FVector2D Clear2(const ADHCar* A, const FVector2D& Pa, const ADHCar* B)
+{
+	const FVector2D D = Pa - FVector2D(B->GetActorLocation()); FVector2D X[2] = { FVector2D(A->GetActorForwardVector()).GetSafeNormal(), FVector2D(B->GetActorForwardVector()).GetSafeNormal() }; double Least = 1e9; FVector2D Out(0.); auto Half = [](const ADHCar* C, const FVector2D& F, const FVector2D& N) { return (FMath::Abs(FVector2D::DotProduct(F, N)) * C->Size.X * .5 + FMath::Abs(FVector2D::DotProduct(FVector2D(-F.Y, F.X), N)) * C->Size.Y) * 100.; };
+	for (int32 I = 0; I < 4; I++) { const FVector2D F = X[I / 2], N = I & 1 ? FVector2D(-F.Y, F.X) : F; const double Q = FVector2D::DotProduct(D, N), In = Half(A, X[0], N) + Half(B, X[1], N) + 3. - FMath::Abs(Q); if (In <= 0.) return FVector2D(0.); if (In < Least) { Least = In; Out = N * (Q < 0. ? -In : In); } } return Out;
+}
+/** Two that he left in one another come back beside one another. */
+void UDHGarage::Apart(ADHCar* V)
+{
+	const FVector2D P0(V->GetActorLocation()); FVector2D P = P0; for (int32 K = 0; K < 24; K++) { bool bHit = false; for (const ADHCar* O : Kept) if (IsValid(O) && O != V && !O->bHitched && FMath::Abs(O->GetActorLocation().Z - V->GetActorLocation().Z) < 200.) { const FVector2D M = Clear2(V, P, O); if (!M.IsZero()) { P += M; bHit = true; } } if (!bHit) break; }
+	const FVector2D D = P - P0; if (D.IsNearlyZero() || D.Size() > 260.) return; const FVector A = V->GetActorLocation(); FHitResult H; FCollisionQueryParams Q(SCENE_QUERY_STAT(DHApart), false, V); if (GetWorld()->SweepSingleByObjectType(H, A + FVector(0, 0, 40.), FVector(P, A.Z + 40.), V->GetActorQuat(), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeBox(FVector(V->Size.X * 48., V->Size.Y * 96., 30.)), Q)) return; V->SetActorLocation(FVector(P, A.Z), false, nullptr, ETeleportType::TeleportPhysics);
+}
+void UDHGarage::CallCar(int32 I) { UDHState* S = UDHState::Get(this); ADHCity* C = ADHCity::Get(this); if (!S->Garage.IsValidIndex(I)) return; FDHOwned& O = S->Garage[I]; const bool bLeft = !O.At.IsZero(); /* where he left it */ const FVector P = bLeft ? FVector(O.At * 100., 5.) : Bay(I); const double Yr = FMath::DegreesToRadians(O.Yaw); ADHCar* V = C->Spawn(O.Kind, FVector2D(P.X, P.Y) * .01, bLeft ? FVector2D(FMath::Cos(Yr), FMath::Sin(Yr)) : FVector2D(0, -1), false, O.Colour); V->bMine = V->bKeep = V->bStolen = true; V->bLocked = false; V->Hp = O.Hp; V->Wear(O.Look); if (bLeft) Apart(V); Kept.SetNum(FMath::Max(Kept.Num(), I + 1)); Kept[I] = V; }
 /** Everything owned and not carried hangs on the wall of the weapons room. */
 void UDHGarage::Hang()
 {

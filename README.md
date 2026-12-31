@@ -1,6 +1,6 @@
 # Dead Hook (Unreal)
 
-Version 6.0.0
+Version 6.1.0
 
 A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, and your brother owes thirty-six thousand dollars.
 

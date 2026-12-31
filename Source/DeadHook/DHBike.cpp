@@ -1,4 +1,5 @@
 #include "DHBike.h"
+#include "Engine/OverlapResult.h"
 #include "DHHaul.h"
 #include "TimerManager.h"
 #include "DHCity.h"
@@ -193,9 +194,11 @@ void ADHBike::Drive(float Dt)
 	// ---- a wall it only rides along must not stop it, and a real blow throws it down
 	if (Dv.Size() > 1.4 && Clock > 1.f && LastV.SizeSquared() > 4.)
 	{
-		FHitResult H; const FVector C = X.GetLocation(), D = LastV.GetSafeNormal(); const bool bWall = GetWorld()->SweepSingleByObjectType(H, C - D * 25., C + D * 70., X.GetRotation(), World, FCollisionShape::MakeBox(FVector((Size.X - .3) * 50., 19., 20.)), Q) && FMath::Abs(H.ImpactNormal.Z) < .5; const FVector N = H.ImpactNormal.GetSafeNormal2D(); const double Into = bWall ? FMath::Max(0., -(LastV | N)) : 99.;
+		FHitResult H; const FVector C = X.GetLocation(), D = LastV.GetSafeNormal(); const bool bWall = GetWorld()->SweepSingleByObjectType(H, C - D * 25., C + D * 70., X.GetRotation(), World, FCollisionShape::MakeBox(FVector((Size.X - .3) * 50., 19., 20.)), Q) && FMath::Abs(H.ImpactNormal.Z) < .5; const FVector N = H.ImpactNormal.GetSafeNormal2D(); const double Into = bWall ? FMath::Max(0., -(LastV | N)) : 99.; bool bReal = bWall; FString Of = bWall ? GetNameSafe(H.GetActor()) : FString();
+		if (!bReal) { FCollisionObjectQueryParams Bd; for (ECollisionChannel Ch : { ECC_PhysicsBody, ECC_Pawn, ECC_WorldDynamic, ECC_Vehicle }) Bd.AddObjectTypesToQuery(Ch); TArray<FOverlapResult> Ov; GetWorld()->OverlapMultiByObjectType(Ov, C + D * 40., X.GetRotation(), Bd, FCollisionShape::MakeBox(FVector(Size.X * 50. + 40., 55., 60.)), Q); for (const FOverlapResult& O : Ov) if (O.GetActor() && !O.GetActor()->IsHidden() && !Cast<ADHNick>(O.GetActor()) && O.GetComponent() && O.GetComponent()->GetCollisionResponseToChannel(ECC_PhysicsBody) == ECR_Block) { bReal = true; Of = GetNameSafe(O.GetActor()); break; } }
 		if (bWall && Into < 4.6 && Into < LastV.Size() * .75) { const FVector On = LastV + N * (Into + .4); V = FVector(On.X, On.Y, V.Z); Hull->SetPhysicsLinearVelocity(V * 100.); Hull->SetPhysicsAngularVelocityInRadians(FVector(0)); Speed = V | Fwd; }
-		else if (Dv.Size() > FallHit * (GetActorLocation().Z < -200. ? 1.5 : 1.) && FMath::Abs(Dv.GetSafeNormal().Z) < .75) { GoDown((Dv | Side) > 0. ? -1.f : 1.f, LastV); LastV = V; Pose(Dt); return; }
+		else if (!bReal) { /* an edge in the road, a seam between two floors: it rides on */ UE_LOG(LogTemp, Display, TEXT("BIKE rides over a seam, %.1f m/s off, at %s"), Dv.Size(), *C.ToCompactString()); V = FVector(LastV.X, LastV.Y, FMath::Clamp(V.Z, -6., 1.5)); Hull->SetPhysicsLinearVelocity(V * 100.); Hull->SetPhysicsAngularVelocityInRadians(FVector(0)); Speed = V | Fwd; }
+		else if (Dv.Size() > FallHit * (GetActorLocation().Z < -200. ? 1.5 : 1.) && FMath::Abs(Dv.GetSafeNormal().Z) < .75) { GoDown((Dv | Side) > 0. ? -1.f : 1.f, LastV); UE_LOG(LogTemp, Display, TEXT("BIKE hit %s, normal %s, %.1f m/s"), *Of, *N.ToCompactString(), Dv.Size()); LastV = V; Pose(Dt); return; }
 	}
 	const float Mu = Hold(), Sp = FMath::Abs(Speed); int32 Ground = 0, Hits = 0; FVector Up(0), At[2];
 	for (int32 I = 0; I < 2; I++)
