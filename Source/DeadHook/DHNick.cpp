@@ -159,7 +159,7 @@ void ADHNick::Tick(float Dt)
 		if (Car->Wire > 0.f) { Car->Wire -= Dt; bUse = false; Gas = Stop = R = 0.f; bHand = true; if (Car->Wire <= 0.f && City && !Car->IsBike()) City->Sound(TEXT("starter"), Car->GetActorLocation(), .63f); }
 		if (bUse) { if (ADHBus* Bw = ADHBus::Get(this)) if (Bw->Rise()) return; GetOut(); return; }
 		if (UDHTow* G = Car->Gear) { if (Hint2.IsEmpty()) { Hint2 = G->Offer(); if (bTow) G->Use(); } if (G->Stands()) { Gas = Stop = 0.f; bHand = true; } if (City && G->Step == UDHTow::Held && (FVector2D(Car->GetActorLocation()) * .01 - ADHCity::Yard).Size() < 14.) Hint2 = TEXT("F   Drop it for Kessler"); }
-		Car->bUpFront = bKeys ? !bMenu && (On(EKeys::LeftShift) || On(EKeys::Gamepad_LeftThumbstick)) : bRun; Car->Throttle = Gas; Car->Brake = Stop; Car->Steer = R; if (TryG >= 0.f) { Car->Throttle = TryG; Car->Steer = TryR; } Car->bHandbrake = bHand; if (Quiet > 1.4f && FMath::Abs(Car->Speed) > 1.5f) { const float K = 1.f - FMath::Exp(-Dt * 2.4f); LookX -= LookX * K; LookY -= LookY * K; } Yaw = YawSet = float(Car->GetActorRotation().Yaw) + LookX; Pitch = LookY;
+		Car->bUpFront = bKeys ? !bMenu && (On(EKeys::LeftShift) || On(EKeys::Gamepad_LeftThumbstick)) : bRun; Car->Throttle = Gas; Car->Brake = Stop; Car->Steer = R; if (TryG >= 0.f) { Car->Throttle = TryG; Car->Steer = TryR; Car->Brake = TryB; } Car->bHandbrake = bHand; if (Quiet > 1.4f && FMath::Abs(Car->Speed) > 1.5f) { const float K = 1.f - FMath::Exp(-Dt * 2.4f); LookX -= LookX * K; LookY -= LookY * K; } Yaw = YawSet = float(Car->GetActorRotation().Yaw) + LookX; Pitch = LookY;
 	}
 	else
 	{

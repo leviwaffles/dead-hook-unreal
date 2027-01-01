@@ -15,7 +15,7 @@ for l in open('../DeadHook/scripts/cars/car_specs.gd', encoding='utf8'):
     m = re.match(r'\s*"(\w+)": (\{"name".*\}),?\s*$', l)
     if m: spec[m[1]] = json.loads(m[2])
 for k in KINDS: D[k]['spec'] = spec[k]
-os.makedirs('Content/Data', exist_ok=True); json.dump({k: D[k] for k in KINDS}, open('Content/Data/cars.json', 'w')); json.dump({k: D[k] for k in KINDS}, open(O + 'cars.json', 'w'))
+os.makedirs('Content/Data', exist_ok=True); Had = json.load(open('Content/Data/cars.json')) if os.path.exists('Content/Data/cars.json') else {}; Had.update({k: D[k] for k in KINDS}); json.dump(Had, open('Content/Data/cars.json', 'w')) # the motorcycles and the bus put themselves in there (bikes.py, basebus.py); json.dump({k: D[k] for k in KINDS}, open(O + 'cars.json', 'w'))
 # rain: one quad a drop; uv0 = corner, uv1 and uv2 = where in the box, how fast
 N = 7000; r = np.random.default_rng(5); s = r.random((N, 4), dtype='f4'); q = np.array([[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]], 'f4')
 pos = np.zeros((N, 4, 3), 'f4'); pos[:] = s[:, None, :3] * 4 - 2; pos[:, :, :2] += q * .1; uv = np.broadcast_to(q + .5, (N, 4, 2)); u1 = np.broadcast_to(s[:, None, :2], (N, 4, 2)); u2 = np.broadcast_to(s[:, None, 2:], (N, 4, 2)); nr = np.zeros((N, 4, 3), 'f4'); nr[..., 1] = 1

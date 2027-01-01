@@ -12,3 +12,9 @@ s = s[:i] + """
 C = json.load(open('Content/Data/city.json')); C['sets'].update(sets); C['doors'] = [d for d in C['doors'] if d['set'] not in sets] + S['doors']; json.dump(C, open('Content/Data/city.json', 'w'), separators=(',', ':'))
 """ + s[j:].replace("'story', os.path.getsize('Content/Data/story.json')", "sorted(sets)")
 exec(compile(s, 'city.py', 'exec'))
+# the house next door stands round the shaft, and the ground is open over it: as wide as the passage is now
+C = json.load(open('Content/Data/city.json')); B = C['sets']['home']['b']; old = [b for b in B if abs(b[9] - 48) < .05 and abs(b[10] - 1.35) < .05 and abs(b[11] + 12.15) < .05 and abs(b[12] - 16) < .05]
+for b in old:
+    B.remove(b)
+    for x0, x1, z0, z1 in ((40., 44.3, -14., -10.3), (55.2, 56., -14., -10.3), (44.3, 55.2, -14., -13.4)): B.append(b[:9] + [(x0 + x1) / 2, 1.35, (z0 + z1) / 2, x1 - x0, 2.7, z1 - z0])
+json.dump(C, open('Content/Data/city.json', 'w'), separators=(',', ':')); p = 'Content/Data/story.json'; s = open(p, encoding='utf8', newline='').read(); s = s.replace('[40.2000007629395,-10.5,15.1000003814697,6.5]', '[40.2000007629395,-13.6,15.1000003814697,9.6]'); open(p, 'w', encoding='utf8', newline='').write(s); print('house next door:', len(old), 'cut')
