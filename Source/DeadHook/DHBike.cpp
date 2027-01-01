@@ -93,7 +93,7 @@ void ADHBike::Riding(FDHMoves& M, int32 S)
 void ADHBike::Pose(float Dt)
 {
 	const bool bUsed = bDriven || Sitter || Riders.Num(); const bool bParked = !bUsed && !bHitched && !bFallen && FMath::Abs(Speed) < 1.f; Out = Dt > 0.f ? FMath::FInterpConstantTo(Out, bParked ? 1.f : 0.f, Dt, 2.9f) : bParked ? 1.f : 0.f;
-	const float Tilt = Lean - (bFallen ? 0.f : bParked ? .13f : bUsed ? .05f * Foot : 0.f), Up = Lift * LiftBy; FQuat Q(FVector::XAxisVector, -Tilt); FVector P(0, 0, -HullZ() + (bFallen ? 0.f : (Comp[0] + Comp[2]) * .5f - .14f) * 40.);
+	const float Tilt = (bFallen ? Lean : FMath::Clamp(Lean, -.84f, .84f)) /* hard round a bend it would lie on its side, and he in the floor */ - (bFallen ? 0.f : bParked ? .13f : bUsed ? .05f * Foot : 0.f), Up = Lift * LiftBy; FQuat Q(FVector::XAxisVector, -Tilt); FVector P(0, 0, -HullZ() + (bFallen ? 0.f : (Comp[0] + Comp[2]) * .5f - .14f) * 40.);
 	if (Up > .001f) { const FQuat N(FVector::YAxisVector, -Up); const FVector R(-Axles.Y * 100., 0, 0); P += R - N.RotateVector(R); Q = N * Q; } Sway->SetRelativeLocationAndRotation(P, Q);
 	Front->SetRelativeRotation(FQuat(FVector::ZAxisVector, bFallen ? .35 : Bar)); Wheels[0]->SetRelativeLocationAndRotation(Pic(FrontAt), FQuat(FVector::XAxisVector, RakeBy) * FQuat(FVector::XAxisVector, SpinF)); Wheels[1]->SetRelativeLocationAndRotation(FVector(0., Axles.Y, WheelRadius) * 100., FQuat(FVector::XAxisVector, SpinB));
 	if (StandMesh) { static const FQuat Folded = FQuat::FindBetweenVectors(FVector(-.125, .07, -.255), FVector(-.05, .28, -.05)); Stand->SetRelativeLocationAndRotation(FVector(-8., 2., 27.), FQuat::Slerp(Folded, FQuat::Identity, FMath::SmoothStep(0.f, 1.f, Out))); }
