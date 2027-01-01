@@ -11,6 +11,7 @@ class ADHCar : public APawn
 public:
 	ADHCar();
 	virtual void OnConstruction(const FTransform& T) override;
+	UPROPERTY() TObjectPtr<class UTexture2D> HoleTex;
 	virtual void BeginPlay() override;
 	virtual void Tick(float Dt) override;
 	/** Sets it down on the ground at a place, nose towards Forward. */
@@ -90,7 +91,7 @@ public:
 	virtual void PoliceKit(); virtual void Sounds(float Dt); float Slip = 0.f;
 public: // ---- what shows on it. All places here are in the car's own space, metres: x right, y up, z back
 	FVector4 Dents[4] = { FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0) }, Blows[4] = { FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0), FVector4(0, 0, 0, 0) }; int32 DentI = 0; float HpSeen = 100.f, Bent[4] = {}; bool bWorn = false, LampOut[2] = {};
-	FVector Own(const FVector& World) const; void Dent(const FVector& At, float Much); /** True when the glass falls out. */ bool Smash(const FVector& At, float Hard); /** The glass nearest to a place on the body. */ FVector Glass(const FVector& At, double Up = -1.) const;
+	FVector Own(const FVector& World) const; void Dent(const FVector& At, float Much); /** A bullet went in here, that way: the place and the way in the car's own space (metres), and how wide the hole is. */ struct FHole { FVector At = FVector(0), Way = FVector(0); float R = .012f; }; TArray<FHole> Holes; int32 HoleI = 0; void Pierce(const FVector& World, const FVector& Way, float R = .012f); /** What a shot does to it, all told. */ void Riddle(const FVector& World, const FVector& Way, bool bShot); /** True when the glass falls out. */ bool Smash(const FVector& At, float Hard); /** The glass nearest to a place on the body. */ FVector Glass(const FVector& At, double Up = -1.) const;
 	/** Seconds since another car pushed against it: until then it cannot be thrown up or over. */ float Bumped = 0.f, WasUp = 0.f, Came = 0.f; bool bAloft = false; UFUNCTION() void Touched(UPrimitiveComponent* Mine, AActor* Other, UPrimitiveComponent* Its, FVector Force, const FHitResult& H); void Hold(float Dt); /** For a test: as it was without that. */ bool bNoHold = false;
-	void Impact(float Hit, const FVector& Dir); void Mend(); bool Marked() const { return Dents[0].W > 0. || Blows[0].W > 0.; } FString Marks() const; void Wear(const FString& M); void Crumple(); void Watch();
+	void Impact(float Hit, const FVector& Dir); void Mend(); bool Marked() const { return Dents[0].W > 0. || Blows[0].W > 0. || Holes.Num(); } FString Marks() const; void Wear(const FString& M); void Crumple(); void Watch();
 };

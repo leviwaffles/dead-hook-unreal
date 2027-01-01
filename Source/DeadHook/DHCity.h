@@ -18,6 +18,10 @@ public:
 	ADHCity();
 	static ADHCity* Get(const UObject* On);
 	virtual void BeginPlay() override;
+	/** A parked car the computer named, by the number of its place. */ struct FFound { uint32 Id = 0; FString Kind; FVector At = FVector(0); }; TMap<uint32, FFound> Found; TArray<FFound> Find(const FString& Kind); bool MarkCar(const FFound& F, bool bOn); void Finder(TFunction<void()> Back = nullptr); void FinderKind(const FString& Kind, TFunction<void()> Back); FString Street(const FVector& P) const;
+private:
+	void Places(FIntPoint K, TArray<TPair<FTransform, uint32>>& Out); FString KindAt(const TPair<FTransform, uint32>& S) const; void MindMarks(); TArray<TPair<FTransform, uint32>> All; int32 AllAt = -99; bool bMarksBack = false;
+public:
 	virtual void Tick(float Dt) override;
 	/** 0 red, 1 amber, 2 green. */
 	int32 Signal(bool bAvenue) const;
@@ -34,6 +38,6 @@ public:
 private:
 	bool bParking = false; friend class UDHNet; void Drive(FDHDriver& D, float Dt); void Plan(FDHDriver& D, const FVector2D& C, const FVector2D* Goal); void Turn(FDHDriver& D, const FVector2D& C); FVector2D Lane(const FVector2D& P, const FVector2D& H) const; bool Inside(const FVector2D& P) const; FVector2D Cross(const FVector2D& P, const FVector2D& H) const;
 	bool Hidden(const FVector& P, double Near) const; void AddPerson(double Near, double Far); /** Who stands about in the yards inside the blocks. */ int32 HangAbout(bool bFirst); void Law(float Dt); void Parked(bool bAll); FIntPoint ParkCell = FIntPoint(9999, 9999); TArray<TPair<FTransform, uint32>> Spots; TMap<uint32, TWeakObjectPtr<ADHCar>> Stand; TMap<uint32, FString> BikeAt; TMap<uint32, double> Gone; int32 Swept = 0; /** What stands at a parking place, out of what was common then. */ static FString Common(uint32 Pick, double Longest); public: static bool InWay(const ADHCar* O, const FVector& P, const FVector& F, double Long); private: int32 ParkAt = 0; void Remove(ADHCar* C); USoundWave* Wave(const TCHAR* Name);
-	double Clock = 0.; float Tidy = 0.f, Look = 0.f, Dispatch = 0.f, Unseen = 0.f; int32 Looks = 0, Cars = 10, Folk = 18; bool bOwnCars = false, bOwnFolk = false; /** How many walk about, and are not on a post, a guest, a policeman or somebody in the story. */ int32 Walkers() const;
+	double Clock = 0.; float Tidy = 0.f, Look = 0.f, Dispatch = 0.f, Unseen = 0.f; int32 Looks = 0, Cars = 10, Folk = 18; bool bOwnCars = false, bOwnFolk = false; /** How many walk about, and are not on a post, a guest, a policeman or somebody in the story. */ public: int32 Walkers() const; private:
 	UPROPERTY() TMap<FString, TObjectPtr<USoundWave>> Waves; UPROPERTY() TMap<int32, TObjectPtr<USoundAttenuation>> Falls; UPROPERTY() TArray<TObjectPtr<UAudioComponent>> Beds;
 };

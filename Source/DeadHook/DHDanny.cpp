@@ -241,7 +241,9 @@ void UDHDanny::SetBase(bool bOn)
 /** 0 nowhere, 1 a car, 2 the bus, 3 a room. */
 int32 UDHDanny::PlaceFor(ADHPerson* X) const
 {
-	const FVector A = X->Lying(); const ADHBus* Bs = B(); if (S()->bOwn && AtHome(A) && !Base()) return K() && K()->Free() >= 0 ? 3 : 0; if (Bs && Bs->Own() && IsValid(Bs->Car) && Bs->Lv(TEXT("cage")) && Bs->Packed() < ADHBus::Most && (Base() || Came == Bs->Car) && FVector::Dist(Bs->Car->GetActorLocation(), A) < 10000.) return 2;
+	const FVector A = X->Lying(); const ADHBus* Bs = B(); if (S()->bOwn && AtHome(A) && !Base()) return K() && K()->Free() >= 0 ? 3 : 0;
+	if (const ADHCar* Cr = Came.Get()) if (Cr->Kind != TEXT("basebus") && FVector::Dist(Cr->GetActorLocation(), A) < 3000. && Bs && IsValid(Bs->Car) && FVector::Dist(Bs->Car->GetActorLocation(), A) > 2000. && (Cr->IsBike() ? !Cr->Laden && Cr->GetActorUpVector().Z > .8 : FDHHaul::Room(Cr) > 0)) return 1; /* the car they came with stands right here: nobody is carried down the street to the bus */
+	if (Bs && Bs->Own() && IsValid(Bs->Car) && Bs->Lv(TEXT("cage")) && Bs->Packed() < ADHBus::Most && (Base() || Came == Bs->Car) && FVector::Dist(Bs->Car->GetActorLocation(), A) < 10000.) return 2;
 	const ADHCar* V = Came.Get(); if (!V || V->Kind == TEXT("basebus") || FVector::Dist(V->GetActorLocation(), A) > 10500. || (V->IsBike() && (V->Laden || V->GetActorUpVector().Z < .8))) return 0; return V->IsBike() || FDHHaul::Room(V) > 0 ? 1 : 0;
 }
 /** Somebody the player put down, who still has to be tied, or to be brought away. */
@@ -325,6 +327,7 @@ void UDHDanny::Tick(float Dt)
 	const bool bRides = N->Car && Bs && N->Car == Bs->Car; if (bCome || (Base() && (bRides || Bs->bIn))) { if (Bs && Bs->bIn) Came = Bs->Car; if (N->Car) Came = N->Car; if (Haul(D, N, Dt)) return; if (!bCome && !List.Num()) { Follow(D, N, Dt); return; } if (bCome || bRides) { if (!Now.IsEmpty() && !bAway) Pause(); Follow(D, N, Dt); return; } }
 	if (Send.Num()) { SendT -= Dt; if (SendT <= 0.f && K()->Idle()) { SendT = 3.f; const int32 Id = Send[0]; Send.RemoveAt(0); K()->Hand(Id, true); } return; }
 	if (!bAway && Haul(D, N, Dt)) { if (!Now.IsEmpty()) Pause(); return; } if (List.Num()) { Work(D, Dt); if (!Now.IsEmpty()) return; } if (bAway || !Man()) return; D = Man();
+	if (N->Body || Victim.IsValid()) Helping = 20.f; else Helping -= Dt; if (Base() && Helping > 0.f && !N->Car && !(Bs && Bs->bIn) && FVector::Dist(N->Where(), D->GetActorLocation()) < 5000.) { Follow(D, N, Dt); return; } // people are being loaded: he stays with it
 	if (D->Mood == ADHPerson::Ride) { if (!Base()) D->StepOut(1.); return; } const FVector Pt = Post(); const double Gp = FVector::Dist2D(D->GetActorLocation(), Pt); if (Gp > 9000. || (Gp > 2500. && FVector::Dist(D->GetActorLocation(), N->Where()) > 6000.)) { D->SetActorLocation(Pt + FVector(0, 0, 97.), false, nullptr, ETeleportType::TeleportPhysics); return; } if (Gp > 130.) Walk(D, Pt, 1.6f, Dt, 90.); else if (D->Mood == ADHPerson::Go) D->Mood = ADHPerson::Wait;
 }
 

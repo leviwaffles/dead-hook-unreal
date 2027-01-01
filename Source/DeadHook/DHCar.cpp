@@ -1,4 +1,6 @@
 #include "DHCar.h"
+#include "Engine/Texture2D.h"
+#include "TextureResource.h"
 #include "DHMoves.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHNick.h"
@@ -305,6 +307,7 @@ void ADHCar::Drive(float Dt)
 }
 
 // ---- dents, glass and lamps: as in the old game --------------------------------------------------------------------------------
+static constexpr int32 MostHoles = 48;
 FVector ADHCar::Own(const FVector& World) const { const FVector L = Body->GetComponentTransform().InverseTransformPosition(World) * .01; return FVector(L.X, L.Z, L.Y); }
 void ADHCar::Dent(const FVector& At, float Much)
 {
@@ -341,7 +344,18 @@ void ADHCar::Impact(float Hit, const FVector& Dir)
 	Dent(P, IsBike() ? F * .2f : F * .34f * FMath::Lerp(1.f, Hurts, .6f)); for (int32 I = 0; I < 2; I++) { const FVector Q((I ? 1. : -1.) * FMath::Abs(HeadAt.X), HeadAt.Y, HeadAt.Z); if (F > .3f && FVector::Dist(Q, P) < .85) for (const FVector4& D : Dents) if (D.W > .20 && FVector::Dist(FVector(D), Q) < .85) LampOut[I] = true; }
 	if (F > .22f && !IsBike()) { Smash(Glass(P, .20), F * .9f + .1f); if (ADHCity* C = ADHCity::Get(this)) C->Sound(*FString::Printf(TEXT("glass_%d"), FMath::RandRange(0, 1)), GetActorLocation(), .55f); }
 }
-void ADHCar::Mend() { for (int32 I = 0; I < 4; I++) { Dents[I] = Blows[I] = FVector4(0, 0, 0, 0); Bent[I] = 0.f; } LampOut[0] = LampOut[1] = false; DentI = 0; HpSeen = Hp; if (bWorn) Crumple(); }
+void ADHCar::Pierce(const FVector& World, const FVector& Way, float R)
+{
+	const FVector D = Body->GetComponentTransform().InverseTransformVectorNoScale(Way).GetSafeNormal(); FHole H; H.At = Own(World); H.Way = FVector(D.X, D.Z, D.Y); H.R = R; if (Holes.Num() < MostHoles) Holes.Add(H); else { Holes[HoleI % MostHoles] = H; HoleI++; }
+}
+void ADHCar::Riddle(const FVector& World, const FVector& Way, bool bShot)
+{
+	ADHCity* City = ADHCity::Get(this); Hp = FMath::Max(FMath::Min(Hp, 8.f), Hp - (bShot ? 6.f : 3.5f)); HpSeen = Hp; const FVector P = Own(World), Gl = Glass(P); const bool bGlass = !IsBike() && P.Y > Belt + .03 && P.Y < Size.Z - .06 && FVector::Dist(Gl, P) < .40; const FVector Sd = (Way ^ FVector::UpVector).GetSafeNormal(), Up = Sd ^ Way;
+	if (bShot) for (int32 I = 0; I < 9; I++) { const double A = I * 2.4 + FMath::FRandRange(-.4f, .4f), R = 11. * FMath::Sqrt((I + .5) / 9.) * FMath::FRandRange(.75f, 1.2f); Pierce(World + Sd * FMath::Cos(A) * R + Up * FMath::Sin(A) * R, Way, .0075f); } else Pierce(World, Way, .012f);
+	for (int32 I = 0; I < 2; I++) if (!LampOut[I] && FVector::Dist(FVector((I ? 1. : -1.) * FMath::Abs(HeadAt.X), HeadAt.Y, HeadAt.Z), P) < (bShot ? .34 : .20)) { LampOut[I] = true; if (City) City->Sound(TEXT("glass_1"), World, .55f, 1.4f); }
+	if (bGlass && bShot) Smash(Gl, .55f); if (City) { if (bGlass) City->Sound(*FString::Printf(TEXT("glass_%d"), FMath::RandRange(0, 1)), World, .8f, 1.1f); else City->Sound(TEXT("clank"), World, .8f, FMath::FRandRange(1.5f, 1.8f)); } Crumple();
+}
+void ADHCar::Mend() { for (int32 I = 0; I < 4; I++) { Dents[I] = Blows[I] = FVector4(0, 0, 0, 0); Bent[I] = 0.f; } Holes.Reset(); HoleI = 0; LampOut[0] = LampOut[1] = false; DentI = 0; HpSeen = Hp; if (bWorn) Crumple(); }
 /** Something else changed its health: straightened out again, or it comes back from a save and has been through something. */
 void ADHCar::Watch()
 {
@@ -350,12 +364,12 @@ void ADHCar::Watch()
 }
 FString ADHCar::Marks() const
 {
-	if (!Marked()) return FString(); FString R; for (int32 K = 0; K < 8; K++) { const FVector4& D = K < 4 ? Dents[K] : Blows[K - 4]; R += FString::Printf(TEXT("%.2f,%.2f,%.2f,%.3f;"), D.X, D.Y, D.Z, D.W); } for (float B : Bent) R += FString::Printf(TEXT("%.3f;"), B); return R + FString::Printf(TEXT("%d;%d"), int32(LampOut[0]), int32(LampOut[1]));
+	if (!Marked()) return FString(); FString R; for (int32 K = 0; K < 8; K++) { const FVector4& D = K < 4 ? Dents[K] : Blows[K - 4]; R += FString::Printf(TEXT("%.2f,%.2f,%.2f,%.3f;"), D.X, D.Y, D.Z, D.W); } for (float B : Bent) R += FString::Printf(TEXT("%.3f;"), B); R += FString::Printf(TEXT("%d;%d"), int32(LampOut[0]), int32(LampOut[1])); for (const FHole& H : Holes) R += FString::Printf(TEXT(";%.3f,%.3f,%.3f,%.4f,%.3f,%.3f,%.3f"), H.At.X, H.At.Y, H.At.Z, H.R, H.Way.X, H.Way.Y, H.Way.Z); return R;
 }
 void ADHCar::Wear(const FString& M)
 {
 	HpSeen = Hp; TArray<FString> L; M.ParseIntoArray(L, TEXT(";")); if (L.Num() < 14) { if (Hp < 90.f) HpSeen = 100.f; return; } /* from before: the watch puts something there */
-	for (int32 K = 0; K < 8; K++) { TArray<FString> Q; L[K].ParseIntoArray(Q, TEXT(",")); if (Q.Num() == 4) (K < 4 ? Dents[K] : Blows[K - 4]) = FVector4(FCString::Atod(*Q[0]), FCString::Atod(*Q[1]), FCString::Atod(*Q[2]), FCString::Atod(*Q[3])); } for (int32 I = 0; I < 4; I++) Bent[I] = FCString::Atof(*L[8 + I]); LampOut[0] = L[12] == TEXT("1"); LampOut[1] = L[13] == TEXT("1"); Crumple();
+	for (int32 K = 0; K < 8; K++) { TArray<FString> Q; L[K].ParseIntoArray(Q, TEXT(",")); if (Q.Num() == 4) (K < 4 ? Dents[K] : Blows[K - 4]) = FVector4(FCString::Atod(*Q[0]), FCString::Atod(*Q[1]), FCString::Atod(*Q[2]), FCString::Atod(*Q[3])); } for (int32 I = 0; I < 4; I++) Bent[I] = FCString::Atof(*L[8 + I]); LampOut[0] = L[12] == TEXT("1"); LampOut[1] = L[13] == TEXT("1"); Holes.Reset(); HoleI = 0; for (int32 K = 14; K < L.Num() && Holes.Num() < MostHoles; K++) { TArray<FString> Q; L[K].ParseIntoArray(Q, TEXT(",")); if (Q.Num() == 7) { auto Nu = [&](int32 I) { return FCString::Atod(*Q[I]); }; Holes.Add({ FVector(Nu(0), Nu(1), Nu(2)), FVector(Nu(4), Nu(5), Nu(6)), float(Nu(3)) }); } } Crumple();
 }
 /** Puts the marks where they can be seen. A car without any keeps its plain materials, which cost less. */
 void ADHCar::Crumple()
@@ -370,5 +384,9 @@ void ADHCar::Crumple()
 	}
 	auto Set = [&](UStaticMeshComponent* C) { if (!C) return; for (int32 I = 0; I < 4; I++) { C->SetCustomPrimitiveDataVector4(I * 4, Dents[I]); C->SetCustomPrimitiveDataVector4(16 + I * 4, Blows[I]); } if (C->ShadowCacheInvalidationBehavior != EShadowCacheInvalidationBehavior::Rigid) { C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; C->MarkRenderStateDirty(); } };
 	if (Cuts.Num()) for (int32 I = 0; I < Cuts.Num(); I++) if (Cuts[I]) for (int32 K = 0; K < Cuts[I]->GetNumMaterials(); K++) { const TArray<FName> Sl = Cuts[I]->GetMaterialSlotNames(); const int32 B = Sl.IsValidIndex(K) ? Body->GetMaterialIndex(Sl[K]) : -1; if (B >= 0) Cuts[I]->SetMaterial(K, Body->GetMaterial(B)); }
-	Set(Body); for (UStaticMeshComponent* C : Cuts) Set(C);
+	Set(Body); for (UStaticMeshComponent* C : Cuts) Set(C); if (!Holes.Num() && !HoleTex) return;
+	if (!HoleTex) { HoleTex = UTexture2D::CreateTransient(MostHoles, 2, PF_A32B32G32R32F); if (!HoleTex) return; HoleTex->SRGB = false; HoleTex->Filter = TF_Nearest; HoleTex->NeverStream = true; }
+	TArray<FVector4f> Px; Px.SetNumZeroed(MostHoles * 2); for (int32 I = 0; I < Holes.Num(); I++) { Px[I] = FVector4f(FVector3f(Holes[I].At), Holes[I].R); Px[MostHoles + I] = FVector4f(FVector3f(Holes[I].Way), 0.f); }
+	if (HoleTex->GetPlatformData() && HoleTex->GetPlatformData()->Mips.Num()) { FTexture2DMipMap& M = HoleTex->GetPlatformData()->Mips[0]; if (void* To = M.BulkData.Lock(LOCK_READ_WRITE)) FMemory::Memcpy(To, Px.GetData(), Px.Num() * sizeof(FVector4f)); M.BulkData.Unlock(); HoleTex->UpdateResource(); }
+	for (int32 I = 0; I < Body->GetNumMaterials(); I++) if (UMaterialInstanceDynamic* X = Cast<UMaterialInstanceDynamic>(Body->GetMaterial(I))) { X->SetTextureParameterValue(TEXT("holes"), HoleTex); X->SetScalarParameterValue(TEXT("hole_n"), Holes.Num()); }
 }

@@ -70,7 +70,7 @@ void UDHGrab::WalkFree()
 void UDHGrab::Out() { ADHPerson* P = Who.Get(); Off(); if (!P) return; const FVector W = N()->GetActorForwardVector(); P->Hurt(400.f, W); P->Take(TEXT("elbow"), W, true); C()->Sound(TEXT("punch_4"), P->GetActorLocation(), 1.f); }
 void UDHGrab::Tied(ADHPerson* P)
 {
-	if (P->Mood != ADHPerson::Down) P->KnockDown(FVector(0, 0, -30.), false); P->bTied = P->bHis = P->bKeep = true; P->bFoe = P->bShaken = false; C()->Sound(TEXT("chain"), P->Lying(), .35f, 1.3f); C()->Crime(.3f, N()->Where(), TEXT("Somebody saw that")); if (UDHPaper* Pp = UDHPaper::Get(this)) { Pp->Taken++; Pp->Snap(TEXT("taken")); } UE_LOG(LogTemp, Display, TEXT("GRAB tied up"));
+	if (P->Mood != ADHPerson::Down && P->Mood != ADHPerson::Held) P->KnockDown(FVector(0, 0, -30.), false); P->bTied = P->bHis = P->bKeep = true; P->bFoe = P->bShaken = false; C()->Sound(TEXT("chain"), P->Lying(), .35f, 1.3f); C()->Crime(.3f, N()->Where(), TEXT("Somebody saw that")); if (UDHPaper* Pp = UDHPaper::Get(this)) { Pp->Taken++; Pp->Snap(TEXT("taken")); } UE_LOG(LogTemp, Display, TEXT("GRAB tied up"));
 }
 bool UDHGrab::Wrestle(float Dt, bool bUse, bool bDown, bool bF, bool bHit)
 {
@@ -99,11 +99,11 @@ bool UDHGrab::Run(ADHNick* Q, const TArray<FDHOffer>& E, bool bUse, bool bDown, 
 	if (Holding()) return Wrestle(Dt, bUse, bDown, bF, bHit);
 	if (Stage == Knot)
 	{
-		ADHPerson* P = Who.Get(); if (!P || P->Mood != ADHPerson::Down || Q->Car || Q->Hp <= 0.f) { Stage = None; Who = nullptr; return false; } Age += Dt; Q->Hint = Age > .3f ? TEXT("E   Tying them up") : TEXT("E   Pick up. Hold to tie"); if (!bDown) { const bool bQuick = Age < .3f; Stage = None; Who = nullptr; if (bQuick) { P->Pick(Q->GetRootComponent()); Q->Body = P; } return true; }
-		if (Age > .3f) { const float Was = Part; Part += Dt / (3.f * (S()->Goods.Contains(TEXT("ties")) ? .6f : 1.f)); Q->HoldPart = Part; if (int32(Was * 7.f) != int32(Part * 7.f)) C()->Sound(TEXT("lock"), P->Lying(), .3f, .7f); } if (Part >= 1.f) { Stage = None; Who = nullptr; Tied(P); } return true;
+		ADHPerson* P = Who.Get(); if (!P || P->Mood != ADHPerson::Held || Q->Body != P || Q->Car || Q->Hp <= 0.f) { Stage = None; Who = nullptr; return false; } Age += Dt; if (!bDown) { Stage = None; Who = nullptr; return true; } /* they are up already; who keeps hold of the key ties them as well */
+		if (Age > .5f) { Q->Hint = TEXT("E   Tying them up"); const float Was = Part; Part += Dt / (3.f * (S()->Goods.Contains(TEXT("ties")) ? .6f : 1.f)); Q->HoldPart = Part; if (int32(Was * 7.f) != int32(Part * 7.f)) C()->Sound(TEXT("lock"), P->Lying(), .3f, .7f); } if (Part >= 1.f) { Stage = None; Who = nullptr; Tied(P); } return true;
 	}
 	if (Q->Car || Q->Carrying() || Q->Busy() || Q->Hp <= 0.f || Q->Moving().Blow || Q->Moving().bGuard) return false; if (Job >= 0 && Take(Q, bUse, bDown, bF, Dt)) return true; if (!Free()) return false; const FVector Me = Q->GetActorLocation();
-	if (E.Num() && E[0].Text == TEXT("Pick them up")) { ADHPerson* B = nullptr; double Bd = 185.; for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) if (It->Mood == ADHPerson::Down) { const double D = FVector::Dist2D(It->Lying(), Me); if (D < Bd) { Bd = D; B = *It; } } if (B && !B->bTied && !B->bDeadNow && !B->bPlayerBody) { Q->Hint = TEXT("E   Pick up. Hold to tie"); if (bUse) { Who = B; Stage = Knot; Part = Age = 0.f; } return true; } }
+	if (E.Num() && E[0].Text == TEXT("Pick them up")) { ADHPerson* B = nullptr; double Bd = 185.; for (TActorIterator<ADHPerson> It(GetWorld()); It; ++It) if (It->Mood == ADHPerson::Down) { const double D = FVector::Dist2D(It->Lying(), Me); if (D < Bd) { Bd = D; B = *It; } } if (B && !B->bTied && !B->bDeadNow && !B->bPlayerBody) { Q->Hint = TEXT("E   Pick up. Hold to tie"); if (bUse) { Who = B; Stage = Knot; Part = Age = 0.f; B->Pick(Q->GetRootComponent()); Q->Body = B; } return true; } }
 	if (E.Num() && E[0].Rank < 0.) return false; ADHPerson* P = Behind(); if (!P) return false; if (Q->GetVelocityNow() > 4.7f) { if (FMath::FRand() < Dt * 2.f) { Say(P, TEXT("heard")); P->Scare(Me, 6.f); } return false; } if (FVector::Dist2D(P->GetActorLocation(), Me) > 125.) return false; Q->Hint = TEXT("E   Hold to grab them"); if (bUse) Seize(P); return true;
 }
 

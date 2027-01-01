@@ -104,7 +104,7 @@ void ADHDoor::Tick(float Dt)
 	{
 		ADHCity* C = ADHCity::Get(this); ADHNick* N = C ? C->Nick() : nullptr; if (N && (Look -= Dt) <= 0.f)
 		{
-			Look = .15f; const FVector L = GetActorTransform().InverseTransformPosition(N->Where()) * .01; const bool bHome = Tall > 4.f, bIn = L.Y > 0. && FMath::Abs(L.Z) < 4.; const double D = L.Size2D(); bool bWant = FMath::Abs(L.Z) < 4. && D < (N->Car ? bIn ? 7. : 8. : 3.2) && (!bHome || bIn || C->Wanted == 0) && Locked.IsEmpty();
+			Look = .15f; const FVector L = GetActorTransform().InverseTransformPosition(N->Where()) * .01; const bool bHome = Tall > 4.f, bIn = L.Y > 0. && FMath::Abs(L.Z) < 4.; const double D = L.Size2D(); bool bWant = FMath::Abs(L.Z) < 4. && D < (N->Car ? bIn ? N->Car->IsBike() ? 13. : 7. : 8. : 3.2) && (!bHome || bIn || C->Wanted == 0) && Locked.IsEmpty();
 			if (!bWant && Want > .5f && Hold <= 0.f) { if (FMath::Abs(L.Z) < 4. && FMath::Abs(L.X) < Wide * .5 + .33 && FMath::Abs(L.Y) < 1.4) bWant = true; else for (TActorIterator<ADHCar> It(GetWorld()); It && !bWant; ++It) { const FVector M = GetActorTransform().InverseTransformPosition(It->GetActorLocation()) * .01; if (FMath::Abs(M.Z) > 4. || M.Size2D() > 9.) continue; const FVector Fw = GetActorTransform().InverseTransformVector(It->GetActorForwardVector()); const double Hx = FMath::Abs(Fw.X) * It->Size.X * .5 + FMath::Abs(Fw.Y) * It->Size.Y, Hy = FMath::Abs(Fw.Y) * It->Size.X * .5 + FMath::Abs(Fw.X) * It->Size.Y; bWant = FMath::Abs(M.X) < Wide * .5 + Hx && FMath::Abs(M.Y) < .75 + Hy; } }
 			if (bWant) { if (Want < .5f) C->Sound(TEXT("shutter"), Middle(), .6f); Want = 1.f; Hold = FMath::Max(Hold, .3f); }
 		}
@@ -112,7 +112,7 @@ void ADHDoor::Tick(float Dt)
 	if (Kind == TEXT("shelf")) // stays open while anybody is on the way through, and swings by itself for a motorcycle
 	{
 		ADHCity* C = ADHCity::Get(this); ADHNick* N = C ? C->Nick() : nullptr; auto In = [&](const FVector& P) { const FVector L = GetActorTransform().InverseTransformPosition(P) * .01; return L.Z > -1. && L.Z < 2.6 && L.X > -.4 && L.X < 2.45 && L.Y > -2.5 && L.Y < 1.4; };
-		if (N && Want < .5f && N->Car && N->Car->IsBike() && FMath::Abs(N->Car->Speed) > .4f) { const FVector To = (Middle() - N->Where()) * FVector(1, 1, 0); if (To.Size() < 600. && FMath::Abs(N->Where().Z - 100.) < 150. && (To.GetSafeNormal() | N->Car->GetActorForwardVector()) * FMath::Sign(N->Car->Speed) > .75) Push(N->Where(), 1.4f); }
+		if (N && Want < .5f && N->Car && N->Car->IsBike() && FMath::Abs(N->Car->Speed) > .4f) { const FVector To = (Middle() - N->Where()) * FVector(1, 1, 0); if (To.Size() < 850. && FMath::Abs(N->Where().Z - 100.) < 150. && (To.GetSafeNormal() | N->Car->GetActorForwardVector()) * FMath::Sign(N->Car->Speed) > .75) Push(N->Where(), 1.4f); }
 		if (Want > .5f && Hold <= 0.f) { bool bBusy = N && In(N->Where()); if (!bBusy) for (TActorIterator<ADHPerson> It(GetWorld()); It && !bBusy; ++It) bBusy = In(It->GetActorLocation()); if (bBusy) Hold = .5f; }
 	}
 	if (Hold <= 0.f && Want > 0.f) { Want = 0.f; if (Kind != TEXT("roll")) if (ADHCity* C = ADHCity::Get(this)) C->Sound(TEXT("door_close"), Middle(), .5f); } if (Open == Want) return;
@@ -243,5 +243,10 @@ void ADHTown::Parks(FIntPoint C, TArray<FTransform>& Out) const
 {
 	if (C.X == 0 && FMath::Abs(C.Y) <= 1) { if (C == FIntPoint(0, 0)) if (TSharedPtr<FDHSet> S = Find(TEXT("home"))) Out.Append(S->Parking); return; } if (FMath::Abs(C.X) > Edge || FMath::Abs(C.Y) > Edge) return;
 	const TSharedPtr<FDHSet> Own = Find(FString::Printf(TEXT("cell_%d_%d"), C.X, C.Y)); if (Own) return; const TSharedPtr<FDHSet> S = Find(FString::Printf(TEXT("block%d"), KindAt(C))); if (S) for (const FTransform& T : S->Parking) Out.Add(T * CellFrame(C));
+	if (KindAt(C) == 4) // the parking garage: five rows of stalls, and most of them taken
+	{
+		struct FRow { double X0; int32 N; double Head, Dir, Lo, Hi; }; /* between Lo and Hi nobody parks: the way in, the booth */ static const FRow Rw[] = { { -41.25, 30, -14.8, 1., 99., 99. }, { -41.25, 30, 1.2, -1., -6., 6. }, { -55., 40, 3., 1., -7., 7. }, { -55., 40, 19.4, -1., -7., 7. }, { -55., 40, 19.4, 1., -7., 17. } }; const FTransform F = CellFrame(C); const int32 N0 = Out.Num();
+		for (int32 R = 0; R < UE_ARRAY_COUNT(Rw); R++) for (int32 I = 0; I < Rw[R].N; I++) { const double X = Rw[R].X0 + (I + .5) * 2.75; if ((X > Rw[R].Lo && X < Rw[R].Hi) || HashCombine(GetTypeHash(C.X * 131 + C.Y), GetTypeHash(R * 101 + I)) % 100 >= 62) continue; const FVector P = F.TransformPosition(FVector(X, Rw[R].Head + Rw[R].Dir * 2.85, .15) * 100.); bool bTaken = false; for (int32 K = 0; K < N0 && !bTaken; K++) bTaken = FVector::Dist2D(Out[K].GetLocation(), P) < 150.; if (!bTaken) Out.Add(FTransform(FRotator(0., Rw[R].Dir > 0. ? 0. : 180., 0.), FVector(X, Rw[R].Head + Rw[R].Dir * 2.85, .15) * 100.) * F); }
+	}
 }
 void ADHTown::Power(bool bOn) { bPower = bOn; for (auto* M : { &Blocks, &Tiles }) for (auto& K : *M) if (IsValid(K.Value)) K.Value->SetLit(bOn); for (const TCHAR* N : { TEXT("home"), TEXT("pier") }) if (ADHPiece* P = Standing(N)) P->SetLit(bOn); }

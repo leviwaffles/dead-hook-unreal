@@ -133,13 +133,48 @@ float4 DhRain(float2 Uv, float4 S, float3 C, float T, float Rain)
 }
 
 // Dents pushed into a car, up to four: where (metres, x right, y up, z back) and how deep. Everything fixed to the metal goes with it.
-float DhDents(float3 p, float4 A, float4 B, float4 C, float4 D) { float h = 0.; float4 Q[4] = { A, B, C, D }; for (int i = 0; i < 4; i++) h += Q[i].w * smoothstep(.75, 0., length(p - Q[i].xyz)); return h; }
-float DhDentDeep(float3 p, float4 A, float4 B, float4 C, float4 D) { float h = DhDents(p, A, B, C, D); return h * (.55 + (DhNoise(p.zy * 9. + p.x * 5.) * 1.2 - .1) * .75); }
-float3 DhDentMove(float3 p, float4 A, float4 B, float4 C, float4 D) { float h = DhDentDeep(p, A, B, C, D); return h > 0. ? -normalize(float3(p.x, (p.y - .7) * .6, p.z * .7) + 1e-4) * h : 0.; }
+// Sheet metal gives way in one broad, smooth hollow, longer than it is high, with a crisp edge where it starts. It does not wrinkle: a deep one
+// gets a single long fold across it, and that is all.
+float DhDents(float3 p, float4 A, float4 B, float4 C, float4 D)
+{
+	float h = 0.; float4 Q[4] = { A, B, C, D }; for (int i = 0; i < 4; i++) { if (Q[i].w <= 0.) continue; float3 o = (p - Q[i].xyz) * float3(.85, 1.15, .80); float R = lerp(.34, .86, saturate(Q[i].w * 3.6)) * (.86 + .28 * DhNoise(p.zy * 1.7 + p.x * 1.1 + Q[i].z * 5.)); float t = saturate(1. - length(o) / R); h = max(h, Q[i].w * t * (1.75 - .75 * t)) + min(h, Q[i].w * t) * .25; } return h;
+}
+// How near the one fold is: 1 on its line, 0 a hand's width away.
+float DhFold(float3 p) { float a = dot(p, float3(.25, 1.05, .32)) * 1.15 + DhNoise(p.zy * .9 + p.x * .7) * .55; return saturate(1. - abs(frac(a) - .5) * 9.); }
+float DhDentDeep(float3 p, float4 A, float4 B, float4 C, float4 D) { float h = DhDents(p, A, B, C, D); return h * (1. - .16 * DhFold(p) * smoothstep(.10, .22, h)); }
+float3 DhDentMove(float3 p, float4 A, float4 B, float4 C, float4 D) { float h = DhDents(p, A, B, C, D); return h > 0. ? -normalize(float3(p.x, (p.y - .7) * .6, p.z * .7) + 1e-4) * lerp(h * .92, DhDentDeep(p, A, B, C, D), .5) : 0.; }
 float3 DhDentTilt(float3 p, float3 n, float4 A, float4 B, float4 C, float4 D)
 {
-	float h = DhDents(p, A, B, C, D); if (h < .002) return 0.; const float e = .025; float m = DhDentDeep(p, A, B, C, D); float3 g = float3(DhDentDeep(p + float3(e, 0, 0), A, B, C, D), DhDentDeep(p + float3(0, e, 0), A, B, C, D), DhDentDeep(p + float3(0, 0, e), A, B, C, D)) - m; g /= e; g -= n * dot(g, n);
-	float3 k = float3(DhNoise(p.yz * 23.), DhNoise(p.xz * 23.), DhNoise(p.xy * 23.)) - .5; return g * .9 + k * saturate(h * 5.) * .45;
+	float h = DhDents(p, A, B, C, D); if (h < .002) return 0.; const float e = .009; float m = DhDentDeep(p, A, B, C, D); float3 g = float3(DhDentDeep(p + float3(e, 0, 0), A, B, C, D), DhDentDeep(p + float3(0, e, 0), A, B, C, D), DhDentDeep(p + float3(0, 0, e), A, B, C, D)) - m; g /= e; g -= n * dot(g, n);
+	float l = length(g); return g * (l > .8 ? .8 / l : 1.);
+}
+// Where the paint has gone off a dent: along the fold, and in long flat scrapes where something slid past.
+float DhBare(float3 q, float h) { float f = smoothstep(.80, 1., DhFold(q)) * smoothstep(.12, .22, h) * smoothstep(.35, .65, DhNoise(q.zy * 23. + q.x * 17.)), s = smoothstep(.72, .86, DhNoise(float2(q.y * 90. + q.x * 9., q.z * 2.2 + q.x * 2.))) * smoothstep(.04, .13, h) * smoothstep(.42, .72, DhNoise(q.zy * float2(1.6, 5.) + 4.)); return saturate(max(f * .8, s * .7)); }
+
+// Bullets: every one is a line through the car (H: row 0 a point of it and the radius, row 1 its way). A hole is where that line comes in through a surface.
+bool DhShot(float3 p, float3 n, float4 a, float3 d, bool Both, out float3 o, out float r)
+{
+	o = 0.; r = 9.; float k = dot(n, d); if (Both ? abs(k) < .15 : k > -.15) return false; float s = dot(p - a.xyz, n) / k; if (s < -.35 || s > (Both ? 3.5 : 2.6)) return false; o = p - (a.xyz + d * s); r = length(o); return r < .30;
+}
+// x: the hole itself, y: bare metal round it, where the paint has flaked off. Tl: the metal goes in towards it.
+float2 DhHoles(float3 p, float3 n, Texture2D H, float Num, out float3 Tl)
+{
+	Tl = 0.; float2 w = 0.; int N = int(Num + .5); [loop] for (int i = 0; i < N; i++)
+	{
+		float4 a = H.Load(int3(i, 0, 0)); float3 o; float r; if (!DhShot(p, n, a, H.Load(int3(i, 1, 0)).xyz, false, o, r) || r > a.w * 7.) continue; float sd = frac(a.x * 7.3 + a.y * 13.1 + a.z * 3.7) * 50.;
+		float e = r + (DhNoise(o.zy * 260. + o.x * 190. + sd) - .5) * a.w * .55, f = r + (DhNoise(o.zy * 95. + o.x * 80. + sd) - .5) * a.w * 2.1; w.x = max(w.x, smoothstep(a.w * 1.08, a.w * .88, e)); w.y = max(w.y, smoothstep(a.w * 2.5, a.w * 2.1, f)); Tl -= o / max(r, 1e-4) * .95 * smoothstep(a.w * 5.5, a.w * 1.1, r);
+	}
+	return w;
+}
+// The same in glass. x: gone, y: the white crush round it and the short cracks that run from it.
+float2 DhPanes(float3 p, float3 n, Texture2D H, float Num, float Wide)
+{
+	float2 w = 0.; int N = int(Num + .5); [loop] for (int i = 0; i < N; i++)
+	{
+		float4 a = H.Load(int3(i, 0, 0)); float3 o; float r; if (!DhShot(p, n, a, H.Load(int3(i, 1, 0)).xyz, true, o, r)) continue; float sd = frac(a.x * 7.3 + a.y * 13.1 + a.z * 3.7) * 50.; float2 c = abs(n.x) > .6 ? o.zy : float2(o.x, o.y / max(abs(n.z), .3)); float M = 13., t = (atan2(c.y, c.x) / 6.28318 + .5) * M + (DhNoise(c * 30. + sd) - .5) * .25, k = floor(t); float2 u = DhHash22(float2(fmod(k + M, M), sd));
+		float far = a.w * (5. + 15. * u.x * u.x), ray = smoothstep(Wide, Wide * .3, abs(frac(t) - .3 - .4 * u.y) / M * 6.28318 * r) * smoothstep(far, far * .5, r); float ring = smoothstep(a.w * 2.6, a.w * 1.2, r + (DhNoise(c * 210. + sd) - .5) * a.w * 1.3); w.x = max(w.x, step(r + (DhNoise(c * 300. + sd) - .5) * a.w * .5, a.w * .8)); w.y = max(w.y, max(ray * .85, ring * (.6 + .4 * DhNoise(c * 420.))));
+	}
+	return w;
 }
 // What a blow leaves in the glass: a crushed spot, rays of uneven length and broken rings between them; from .93 on a hole with a ragged edge.
 float DhCrack(float3 p, float3 n, float4 H, float Wide)
