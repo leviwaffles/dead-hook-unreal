@@ -133,11 +133,11 @@ float4 DhRain(float2 Uv, float4 S, float3 C, float T, float Rain)
 }
 
 // Dents pushed into a car, up to four: where (metres, x right, y up, z back) and how deep. Everything fixed to the metal goes with it.
-// Sheet metal gives way in one broad, smooth hollow, longer than it is high, with a crisp edge where it starts. It does not wrinkle: a deep one
+// Sheet metal gives way in one broad, smooth hollow, longer than it is high, rolling in softly where it starts. It does not wrinkle: a deep one
 // gets a single long fold across it, and that is all.
 float DhDents(float3 p, float4 A, float4 B, float4 C, float4 D)
 {
-	float h = 0.; float4 Q[4] = { A, B, C, D }; for (int i = 0; i < 4; i++) { if (Q[i].w <= 0.) continue; float3 o = (p - Q[i].xyz) * float3(.85, 1.15, .80); float R = lerp(.34, .86, saturate(Q[i].w * 3.6)) * (.86 + .28 * DhNoise(p.zy * 1.7 + p.x * 1.1 + Q[i].z * 5.)); float t = saturate(1. - length(o) / R); h = max(h, Q[i].w * t * (1.75 - .75 * t)) + min(h, Q[i].w * t) * .25; } return h;
+	float h = 0.; float4 Q[4] = { A, B, C, D }; for (int i = 0; i < 4; i++) { if (Q[i].w <= 0.) continue; float3 o = (p - Q[i].xyz) * float3(.85, 1.15, .80); float R = lerp(.34, .86, saturate(Q[i].w * 3.6)) * (.86 + .28 * DhNoise(p.zy * 1.7 + p.x * 1.1 + Q[i].z * 5.)); float t = saturate(1. - length(o) / R); t = t * t * 1.22 / (t + .22); /* no step where it begins: the light would draw a ring there */ h = max(h, Q[i].w * t * (1.5 - .5 * t)) + min(h, Q[i].w * t) * .25; } return h;
 }
 // How near the one fold is: 1 on its line, 0 a hand's width away.
 float DhFold(float3 p) { float a = dot(p, float3(.25, 1.05, .32)) * 1.15 + DhNoise(p.zy * .9 + p.x * .7) * .55; return saturate(1. - abs(frac(a) - .5) * 9.); }
