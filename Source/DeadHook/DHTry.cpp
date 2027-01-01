@@ -453,5 +453,12 @@ double ADHNick::ActCamp(ADHCity* City, ADHCar* Truck, float& F)
 			switch (K) { case 0: Vw(0, 6.5, 1.6, 0.); break; case 1: Vw(0, 4., 1.5, -5.4, 0., 1., -.8); break; case 2: Vw(1, 6.2, 1.5, 0.); break; case 3: Vw(2, 7.5, 1.7, -2.5, 0., 1.2); break; case 4: Vw(3, 7., 1.7, -2.5, 0., 1.1); break; case 5: Vw(4, 6.5, 1.6, 0.); break; case 6: Vw(5, 2.9, 1.5, -4.4, 0., .7, -1.6); break; case 7: Vw(5, -2.4, 1.5, -4.2, 0., .7, -1.8); break; case 8: Vw(6, 3.6, 1.3, -.8, .6, .8, 0.); break; case 9: Vw(7, 3.8, 1.3, -.4, .6, .8, 0.); break; case 10: Vw(7, 1.9, 1.05, .2, .8, .75, -.1); break; case 11: Vw(7, 1.8, 1.4, -4.1, 0., .7, -2.); break; case 12: { const FVector Se = Cs[0]->SeatAt(0); Cm->SetActorLocationAndRotation(Cs[0]->GetActorTransform().TransformPosition(Se + FVector(0., 0., 62.)), Cs[0]->GetActorRotation() + FRotator(-6., 0., 0.)); Cm->GetCameraComponent()->SetFieldOfView(85.f); break; }
 				default: { if (ADHDeep* Dq = ADHDeep::Get(this)) if (!Dq->Sale[0][1].IsValid()) Put(FVector(44560., 6300., -1790.), 0.f); if (Stage == 3) { Put(FVector(44560., 6300., -1790.), 0.f); Next(TEXT("down in the lot")); } static const FVector At[] = { FVector(40460., 5840., -1880.), FVector(40600., 6680., -1880.), FVector(44320., 4090., -1880.) }; const int32 J = FMath::Clamp((K - 14) / 1, 0, 2); const FVector E = At[J] + (J == 2 ? FVector(-430., 330., 160.) : FVector(430., J ? -250. : 250., 160.)); Cm->SetActorLocationAndRotation(E, (At[J] + FVector(0, 0, 60.) - E).Rotation()); Cm->GetCameraComponent()->SetFieldOfView(60.f); } }
 		}
+		else if (Pt == 47) // pictures: the computer's page of cars at 8, one kind at 12, the map with them on it at 17, the map under the ground at 26; in a parking garage at 36
+		{
+			Long = 40.; ADHHud* Hd = Cast<ADHHud>(Cast<APlayerController>(GetController())->GetHUD());
+			if (Stage == 0 && T > 2.) { Put(FVector(3000., -3300., 100.), 0.f); Next(TEXT("there")); } else if (Stage == 1 && T > 6.) { City->Finder(); Next(TEXT("page")); } else if (Stage == 2 && T > 9.) { City->FinderKind(TEXT("sedan"), nullptr); Row(TEXT("Mark all")); Next(TEXT("kind")); }
+			else if (Stage == 3 && T > 13.) { Y->Sheet = FDHSheet(); Hd->Open(TEXT("map")); Next(TEXT("map")); } else if (Stage == 4 && T > 18.) { Hd->Open(TEXT("")); St->Prep.Add(TEXT("money_known"), 1); Put(UDHBelow::Spot(0, 8., -9.25, 3.) + FVector(0, 0, 110.), 0.f); Next(TEXT("below")); } else if (Stage == 5 && T > 22.) { Hd->Open(TEXT("map")); Next(TEXT("map below")); }
+			else if (Stage == 6 && T > 28.) { Hd->Open(TEXT("")); Next(TEXT("shut")); }
+		}
 	return Long;
 }
