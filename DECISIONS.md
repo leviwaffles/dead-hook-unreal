@@ -30,7 +30,7 @@
 - Tests: `./logic.sh arms`, pictures `./ui.sh armpics`.
 
 ## Shelf and mouse (2026-12-29)
-- The shelf before the tunnel is cut out of `up_tunnel` when the city is read (`ADHTown::Load`) and hangs as a door of kind "shelf". The passage itself is still the older, narrower one of the export; the original has since been widened for motorcycles.
+- The shelf before the tunnel is cut out of `up_tunnel` when the city is read (`ADHTown::Load`) and hangs as a door of kind "shelf". The passage itself is the wide one since 31 December (below).
 - The screen takes the mouse back whenever no page is open (`ADHHud::DrawHUD`): a level opened from the menu kept the menu's "hold to look".
 - Tests: `./logic.sh shelf` (T=100).
 - The man with keys in both underground lots (`ADHDeep::Wrecked`) sells three wrecks that stand there, other ones every 20 minutes: $80 to $160, hp 18-30, at most 15-18 m/s, half the push. Kept in the garage and loaded again, such a car drives at its normal speed. The gate of The Depot's ramp swings away from whoever comes. Test: `./logic.sh wreck -Only=0|1` (T=75).
@@ -111,3 +111,15 @@ Fists (stance, strings of blows, guard, a well timed block opens them up, step-i
 - Cars that touch or stand in one another are let apart gently: push-out speed 4 m/s at most for the whole world, no car leaves a blow faster than whoever came into it, and saved cars that overlap are nudged clear before they are put down. 1.5 m/s was tried and made cars climb each other.
 - The motorcycle goes down only when there is something there: a wall, a car, a person. Any other jolt (a seam, an edge in the road) is ridden over. The log names what it hit.
 - The updater works like the first version's: it asks GitHub for the latest release, says so on the title screen, and does nothing until told to. It uses Windows' own curl, certutil and tar. The download is checked against GitHub's checksum. `swap.ps1` moves the old files aside after the game has closed and puts them back if anything is in the way. It needs a release asset called `DeadHook-<version>-Windows.zip` with a folder `Dead Hook` in it, in the repo named in `DefaultGame.ini`.
+
+## Fuller streets, the finder, the wide passage, the curves (31 December 2026)
+- **Nothing is offered through a wall or a floor** (`ADHNick::Clear`): every offer knows the place it is about, and is dropped when something fixed stands between it and Nick. In tests the log names what it drops ("HIDDEN ..."). A thick thing such as the shelf is measured to its middle.
+- **The finder** (`DHFinder`), on the computer at the base and in the bus, lists the types of car; up to twelve parked ones can be marked. What it names really stands there, and the mark goes when the car is taken.
+- **Parking garages** are the blocks of kind 4: 13 in the city, nearly two thirds of the stalls taken. The nearest is in the list of the map.
+- **The edge of the map** is closed between the buildings by solid walls (`DHEdge`).
+- **The passage from the garage to the trains** is the original's wide one (`tools/tunnel.py`; exported by the original's `ue_tunnel` scene). A motorcycle under the player is steered gently round its corners, unless the player holds against it.
+- **The curves of the subway** have a round bank along the outer wall (`DHBend`), up to 80 degrees. Only motorcycles and the camera feel it. In it the speed is kept; the rider is never drawn leaning more than 48 degrees from the surface. Not in the original: asked for.
+- **Vans, minivan, delivery truck, ambulance** have longer and taller fronts than the original's (`tools/vans.py`). Asked for.
+- **Damage:** a dent is one broad, smooth hollow with at most one fold, scraped along; it begins softly, since a hard edge drew a ring. Bullets make holes, not dents.
+- **Wrecks that were picked clean** in the lots lack hood, engine, doors, wheels, lamps and glass.
+- **A pick-up** is done at once; Danny stays within reach while people are loaded; a stolen police car's siren is off until L.
