@@ -22,7 +22,7 @@ public:
 	FTransform Across() const;
 private:
 	bool bIn = false; void Riding_(float Dt); FTransform Stood, RolledFrom; UPROPERTY() TObjectPtr<USceneComponent> Sway; UPROPERTY() TObjectPtr<USceneComponent> Rake; UPROPERTY() TObjectPtr<USceneComponent> Front; UPROPERTY() TObjectPtr<UStaticMeshComponent> Stand; UPROPERTY() TObjectPtr<UStaticMesh> BackMesh; UPROPERTY() TObjectPtr<UStaticMesh> StandMesh; UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Runs;
-	void Pose(float Dt); void Riding(struct FDHMoves& M, int32 Seat); void Gearbox(float Dt, bool bOn); void Pop(float Loudly); float Hold() const; float Slick() const; FVector Grip(float S) const;
+	void Pose(float Dt); void Riding(struct FDHMoves& M, int32 Seat); void Gearbox(float Dt, bool bOn); void Pop(float Loudly); float Hold() const; bool bBanked = false; float Slick() const; FVector Grip(float S) const;
 	FVector RakeAt = FVector(0, .84, -.5), FrontAt = FVector(0, -.6, 0), Pillion = FVector(0, .8, .6), Grips = FVector(.3, 1., 0.), Pegs = FVector(.25, .35, 0.), Pegs2 = FVector(.25, .4, .4); float RakeBy = .5f, Tyre = 1.f, Quick = 5.f, Stoop = 0.f, Hurtful = 1.f;
 	float Bar = 0.f, Slide = 0.f, Lose = 0.f, Alone = 0.f, SpinF = 0.f, SpinB = 0.f, Out = 1.f, Shifting = 0.f, Load = 0.f, GasWas = 0.f, PopIn = 0.f, FellAt = 0.f, FellWay = 1.f, Bobbing = 0.f, YawRate = 0.f, YawWas = 0.f; int32 PopsLeft = 0, GearWas = 1; FVector Was = FVector(0);
 };

@@ -1,10 +1,10 @@
 """Cars for the import: fix the glb names so every car keeps its own; also the rain mesh.  Writes .cache/import/cars/*.glb and cars.json"""
 import json, struct, numpy as np, os
-G = '../DeadHook/assets/cars/'; O = '.cache/import/cars/'; D = json.load(open(G + 'cars.json')); KINDS = list(D)
+G = '../DeadHook/assets/cars/'; O = '.cache/import/cars/'; D = json.load(open(G + 'cars.json')); V = 'assets/cars/'; D.update(json.load(open(V + 'cars.json')) if os.path.exists(V + 'cars.json') else {}); KINDS = list(D) # the vans have fronts of their own here (vans.py)
 def write(p, g, b):
     j = json.dumps(g).encode(); j += b' ' * (-len(j) % 4); b += b'\0' * (-len(b) % 4); open(p, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(b)) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(b), b'BIN\0') + b)
 for k in KINDS:
-    d = open(G + k + '.glb', 'rb').read(); n = struct.unpack('<I', d[12:16])[0]; g = json.loads(d[20:20 + n]); b = d[28 + n:]
+    d = open((V if os.path.exists(V + k + '.glb') else G) + k + '.glb', 'rb').read(); n = struct.unpack('<I', d[12:16])[0]; g = json.loads(d[20:20 + n]); b = d[28 + n:]
     for x in g['nodes']:
         x['name'] = '%s_%s' % (k, x['name']); x.pop('translation', None); x.pop('rotation', None)
         if 'mesh' in x: g['meshes'][x['mesh']]['name'] = x['name']
